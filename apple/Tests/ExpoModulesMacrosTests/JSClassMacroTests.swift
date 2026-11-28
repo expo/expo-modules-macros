@@ -586,13 +586,13 @@ struct JSClassMacroTests {
           line: 3,
           column: 3,
           severity: .warning,
-          fixIts: [FixItSpec(message: "Make the class 'public'")]
+          fixIts: [FixItSpec(message: "Remove 'internal'")]
         )
       ],
       fixedSource: """
         public extension Outer {
           @JSClass
-          public final class Hidden {
+          final class Hidden {
           }
         }
         """
