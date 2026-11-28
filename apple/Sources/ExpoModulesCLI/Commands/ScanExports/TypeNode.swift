@@ -249,7 +249,7 @@ func typeNode(from type: TypeSyntax) -> TypeNode {
     let base = member.baseType.as(IdentifierTypeSyntax.self)?.name.text
     let name = member.name.identifierName
     if base == "Swift" {
-      if member.genericArgumentClause == nil, let jsType = primitiveJSTypes[name] {
+      if name != "CGFloat", member.genericArgumentClause == nil, let jsType = primitiveJSTypes[name] {
         return .primitive(name: name, jsType: jsType)
       }
       if let generics = member.genericArgumentClause,

@@ -332,24 +332,38 @@ private func viewPropsMembers(
   for event in events {
     shadowedEventPlatforms[event.name, default: []].formUnion(event.platforms.map(\.name))
   }
-  // The declarations in `#if` branches can each extend props. Each base is joined once. Own props
-  // and events shadow inherited ones of the same name on matching platforms, mirroring `PropName`.
+  // The declarations in `#if` branches can each extend props. Each base is joined once, scoped to
+  // the platforms of the variants that extend it. Own props and events shadow inherited ones of the
+  // same name on matching platforms, mirroring `PropName`.
   var baseNames: [String] = []
-  for case let baseName? in variants.map(\.baseLookupName) where !baseNames.contains(baseName) {
-    baseNames.append(baseName)
+  var basePlatformsByName: [String: Set<String>] = [:]
+  for variant in variants {
+    guard let baseName = variant.baseLookupName else {
+      continue
+    }
+    if basePlatformsByName[baseName] == nil {
+      baseNames.append(baseName)
+    }
+    basePlatformsByName[baseName, default: []].formUnion(variant.platforms.map(\.name))
   }
+  let limitsPlatforms = Set(variants.map(\.baseLookupName)).count > 1
   for baseName in baseNames {
-    guard let baseVariants = viewPropsVariants(named: baseName, in: name, platforms: platforms, entries: entries)
+    let extendingPlatforms = platforms.intersection(basePlatformsByName[baseName] ?? [])
+    guard !extendingPlatforms.isEmpty,
+      let baseVariants = viewPropsVariants(named: baseName, in: name, platforms: extendingPlatforms, entries: entries)
     else {
       continue
     }
     let base = viewPropsMembers(
       of: baseVariants,
-      platforms: platforms,
+      platforms: extendingPlatforms,
       entries: entries,
       visited: visited.union([name])
     )
     for var prop in base.props {
+      if limitsPlatforms {
+        prop.platforms.removeAll { !extendingPlatforms.contains($0.name) }
+      }
       if let shadowed = shadowedPropPlatforms[prop.name] {
         prop.platforms.removeAll { shadowed.contains($0.name) }
       }
@@ -360,6 +374,9 @@ private func viewPropsMembers(
       props.append(prop)
     }
     for var event in base.events {
+      if limitsPlatforms {
+        event.platforms.removeAll { !extendingPlatforms.contains($0.name) }
+      }
       if let shadowed = shadowedEventPlatforms[event.name] {
         event.platforms.removeAll { shadowed.contains($0.name) }
       }

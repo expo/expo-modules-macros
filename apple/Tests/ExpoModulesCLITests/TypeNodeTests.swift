@@ -279,6 +279,7 @@ struct TypeNodeTests {
     #expect(node("Swift.String") == .primitive(name: "String", jsType: .string))
     #expect(node("Swift.Int64") == .primitive(name: "Int64", jsType: .bigint))
     #expect(node("CoreGraphics.CGFloat") == .primitive(name: "CGFloat", jsType: .number))
+    #expect(node("Swift.CGFloat") == .ref(name: "Swift.CGFloat"))
     #expect(node("Swift.Optional<String>") == .optional(wrapped: .primitive(name: "String", jsType: .string)))
     #expect(node("Swift.Array<Int>") == .array(element: .primitive(name: "Int", jsType: .number)))
     #expect(

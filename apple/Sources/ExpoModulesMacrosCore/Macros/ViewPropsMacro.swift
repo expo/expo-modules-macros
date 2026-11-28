@@ -578,11 +578,12 @@ private func unconvertibleFreeFormTypeDiagnostic(for type: TypeSyntax, name: Str
   return Diagnostic(node: type, message: message)
 }
 
-/// `T?` for a type written as `Optional<T>`, with the trivia of the original, or `nil` for any other
-/// type. A wrapped `any P`, `some P` or `P & Q` keeps parentheses, since `any P?` would make only `P`
-/// optional.
+/// `T?` for a type written as `Optional<T>` or `Swift.Optional<T>`, with the trivia of the original,
+/// or `nil` for any other type. A wrapped `any P`, `some P` or `P & Q` keeps parentheses, since
+/// `any P?` would make only `P` optional.
 private func optionalSugar(for type: TypeSyntax) -> TypeSyntax? {
-  guard let identifier = type.as(IdentifierTypeSyntax.self), identifier.name.text == "Optional",
+  guard !type.is(OptionalTypeSyntax.self),
+    !type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self),
     let wrapped = optionalWrappedType(type)
   else {
     return nil

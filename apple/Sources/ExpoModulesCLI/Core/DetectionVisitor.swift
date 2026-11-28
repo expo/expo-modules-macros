@@ -68,7 +68,7 @@ final class DetectionVisitor: SyntaxVisitor {
       record(
         attributes: node.attributes,
         modifiers: node.modifiers,
-        name: node.name.identifierName,
+        name: node.name.text,
         kind: "class",
         at: node
       )
@@ -82,7 +82,7 @@ final class DetectionVisitor: SyntaxVisitor {
       record(
         attributes: node.attributes,
         modifiers: node.modifiers,
-        name: node.name.identifierName,
+        name: node.name.text,
         kind: "struct",
         at: node
       )

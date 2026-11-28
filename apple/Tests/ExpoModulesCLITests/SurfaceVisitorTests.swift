@@ -2326,6 +2326,53 @@ struct RefResolutionTests {
   }
 
   @Test
+  func `Per-platform #if branches extending different @ViewProps bases keep each base's props on its own platforms`()
+    throws
+  {
+    let surface = try resolvedSurface(
+      """
+      @ViewProps
+      struct IOSBaseProps {
+        var title: String = ""
+        var onChange: (String) -> Void
+      }
+
+      @ViewProps
+      struct OtherBaseProps {
+        var title: Int = 0
+        var onChange: (Int) -> Void
+      }
+
+      #if os(iOS)
+      @ViewProps(extending: IOSBaseProps.self)
+      struct ChildProps {}
+      #else
+      @ViewProps(extending: OtherBaseProps.self)
+      struct ChildProps {}
+      #endif
+
+      @ExpoView<ChildProps>
+      final class ChildView: ExpoNativeView {}
+      """
+    )
+
+    let view = try #require(surface.views.first)
+    let titles = try #require(view.props?.filter { $0.name == "title" })
+    #expect(titles.count == 2)
+    #expect(titles[0].type == .primitive(name: "String", jsType: .string))
+    #expect(titles[0].platforms.map(\.name) == ["iOS"])
+    #expect(titles[1].type == .primitive(name: "Int", jsType: .number))
+    #expect(titles[1].platforms.map(\.name) == ["macOS", "tvOS", "watchOS", "visionOS"])
+
+    let events = try #require(view.events?.filter { $0.name == "onChange" })
+    #expect(events.count == 2)
+    #expect(events[0].payload == .primitive(name: "String", jsType: .string))
+    #expect(events[0].platforms.map(\.name) == ["iOS"])
+    #expect(events[1].payload == .primitive(name: "Int", jsType: .number))
+    #expect(events[1].platforms.map(\.name) == ["macOS", "tvOS", "watchOS", "visionOS"])
+  }
+
+  @Test
   func `Swift.Optional is recognized as optional in records, @JS parameters, and @ViewProps events`() throws {
     let scanned = surface(
       """
