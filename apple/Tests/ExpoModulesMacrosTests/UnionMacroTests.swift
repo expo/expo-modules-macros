@@ -1745,4 +1745,119 @@ struct UnionMacroTests {
       ]
     )
   }
+
+  @Test
+  func `Backticked keyword payload labels unescape regular keywords and keep inout and underscore escaped`() {
+    assertExpansion(
+      """
+      @Union
+      enum EscapedLabels {
+        case first(`default`: Int)
+        case second(`inout`: String)
+        case third(`_`: Bool)
+      }
+      """,
+      expandedSource: """
+        enum EscapedLabels {
+          case first(`default`: Int)
+          case second(`inout`: String)
+          case third(`_`: Bool)
+
+          nonisolated public static var decodableKinds: JavaScriptValueKinds {
+            return [Int.decodableKinds, String.decodableKinds, Bool.decodableKinds]
+          }
+
+          @JavaScriptActor
+          public static func decode(_ value: borrowing JavaScriptUnownedValue, in runtime: borrowing JavaScriptRuntime) throws -> Self {
+            let kind = JavaScriptValueKinds(of: value)
+            if Int.decodableKinds.contains(kind) {
+              do {
+                let payload = try Int.decode(value, in: runtime)
+                return .first(default: payload)
+              } catch {
+              }
+            }
+            if String.decodableKinds.contains(kind) {
+              do {
+                let payload = try String.decode(value, in: runtime)
+                return .second(`inout`: payload)
+              } catch {
+              }
+            }
+            if Bool.decodableKinds.contains(kind) {
+              do {
+                let payload = try Bool.decode(value, in: runtime)
+                return .third(`_`: payload)
+              } catch {
+              }
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "EscapedLabels", received: value.copied(in: runtime).kind.rawValue, expected: ["Int", "String", "Bool"]))
+          }
+
+          @JavaScriptActor
+          public static func encode(_ value: Self, in runtime: borrowing JavaScriptRuntime) throws -> JavaScriptValue {
+            switch value {
+            case .first(let payload):
+              return try Int.encode(payload, in: runtime)
+            case .second(let payload):
+              return try String.encode(payload, in: runtime)
+            case .third(let payload):
+              return try Bool.encode(payload, in: runtime)
+            }
+          }
+
+          @JavaScriptActor
+          public static func encode(
+            _ value: Self,
+            into slot: borrowing JavaScriptValue.Slot,
+            in runtime: borrowing JavaScriptRuntime
+          ) throws {
+            switch value {
+            case .first(let payload):
+              try Int.encode(payload, into: slot, in: runtime)
+            case .second(let payload):
+              try String.encode(payload, into: slot, in: runtime)
+            case .third(let payload):
+              try Bool.encode(payload, into: slot, in: runtime)
+            }
+          }
+
+          nonisolated public func `as`(_ type: Int.Type) throws -> Int {
+            if case .first(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "EscapedLabels", received: _payloadTypeName, expected: ["Int"]))
+          }
+
+          nonisolated public func `as`(_ type: String.Type) throws -> String {
+            if case .second(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "EscapedLabels", received: _payloadTypeName, expected: ["String"]))
+          }
+
+          nonisolated public func `as`(_ type: Bool.Type) throws -> Bool {
+            if case .third(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "EscapedLabels", received: _payloadTypeName, expected: ["Bool"]))
+          }
+
+          nonisolated private var _payloadTypeName: String {
+            switch self {
+            case .first:
+              return "Int"
+            case .second:
+              return "String"
+            case .third:
+              return "Bool"
+            }
+          }
+        }
+
+        extension EscapedLabels: nonisolated JavaScriptDecodable, nonisolated JavaScriptEncodable {
+        }
+        """
+    )
+  }
 }

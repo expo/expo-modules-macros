@@ -6,7 +6,7 @@ import Core
 // A `public` union mixing primitives, a `@Record`, an array, and a labeled associated value.
 // `Client.swift` uses it from the `.swiftinterface`.
 @Union
-public enum PayloadUnion {
+public enum PayloadUnion: Sendable {
   case text(String)
   case count(value: Int)
   case options(OptionalDefaultsRecord)
@@ -19,4 +19,12 @@ public enum FlexibleUnion {
   case flag(Bool)
   case pair((x: Int, y: Int))
   case maybeText(String?)
+}
+
+// A union with backtick-escaped keyword payload labels (`default` must be unescaped in call
+// position while `inout` must keep its backticks).
+@Union
+public enum KeywordLabelUnion {
+  case integer(`default`: Int)
+  case text(`inout`: String)
 }

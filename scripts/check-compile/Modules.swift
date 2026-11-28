@@ -3,24 +3,11 @@
 
 import Core
 
-// A standalone `@ExpoModule` (no `Module` superclass) registering classes and views, with `@Event`
-// dispatch modes and `@JS` functions, properties, options, closures, tuples, runtime parameters,
-// and symbol keys.
+// A standalone `@ExpoModule` (no `Module` superclass) registering classes and views, with `@JS`
+// functions, properties, options, closures, tuples, runtime parameters, and symbol keys.
 @ExpoModule("KitchenSink", classes: [ChainRoot.self, Counter.self], views: [CardView.self, SliderView.self])
 public final class KitchenSinkModule {
   public typealias Span = (start: Int, end: Int)
-
-  @Event
-  public var onPing: () -> Void
-
-  @Event
-  public var onProgress: (Int) -> Void
-
-  @Event("customEvent", .inline)
-  public var onCustom: (PayloadUnion) -> Void
-
-  @Event(.blocking)
-  public var onRange: ((start: Int, end: Int)) -> Void
 
   @JS
   public var count: Int = 0
@@ -87,15 +74,41 @@ public final class KitchenSinkModule {
   }
 }
 
-// A `@ExpoModule` inheriting from `Module` with a `definition()` method (stamped with
-// `@ModuleDefinitionBuilder` by the macro).
+// An `@ExpoModule` inheriting from `Module` (`AnyModule & BaseModule`) with a `definition()`
+// method (stamped with `@ModuleDefinitionBuilder` by the macro) and `@Event` dispatch modes.
 @ExpoModule
 public final class SubclassModule: Module, @unchecked Sendable {
-  public override func definition() -> ModuleDefinition {}
+  public func definition() -> ModuleDefinition {}
+
+  @Event
+  public var onPing: () -> Void
+
+  @Event
+  public var onProgress: (Int) -> Void
+
+  @Event
+  public var onOptions: (OptionalDefaultsRecord) -> Void
+
+  @Event("customEvent", .inline)
+  public var onCustom: (PayloadUnion) -> Void
+
+  @Event(.blocking)
+  public var onRange: ((start: Int, end: Int)) -> Void
 
   @JS
   public func echo(_ value: PayloadUnion) -> PayloadUnion {
     return value
+  }
+}
+
+// An explicitly `@MainActor`-isolated standalone `@ExpoModule`, exercising `nonisolated AnyModule`
+// conformance and `nonisolated` synthesized witnesses under every compiler version.
+@MainActor
+@ExpoModule("MainActorOnly", classes: [Counter.self], views: [CardView.self])
+public final class MainActorModule {
+  @JS
+  public func label() async -> String {
+    return "main"
   }
 }
 

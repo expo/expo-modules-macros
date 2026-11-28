@@ -104,7 +104,7 @@ public struct ExpoModuleMacro: MemberMacro {
     // The fully-resolved module name as a non-optional stored constant. Core reads this
     // instead of the retired `Name(…)` DSL element; it feeds both native registration and the
     // JS object name, so they can't diverge.
-    emitted.append("public static let _jsName = \"\(raw: moduleName)\"")
+    emitted.append("nonisolated public static let _jsName = \"\(raw: moduleName)\"")
 
     // JavaScript classes are registered by type: core builds each JavaScript class from the hooks of
     // `AnyJavaScriptClass`, which `@SharedObject` implements, with the name from the class's `_jsName`.
@@ -116,7 +116,7 @@ public struct ExpoModuleMacro: MemberMacro {
       let entries = classTypes.map { "\($0).self as any AnyJavaScriptClass.Type" }.joined(separator: ", ")
       emitted.append(
         """
-        public static var _classTypes: [any AnyJavaScriptClass.Type] {
+        nonisolated public static var _classTypes: [any AnyJavaScriptClass.Type] {
           [\(raw: entries)]
         }
         """
@@ -135,7 +135,7 @@ public struct ExpoModuleMacro: MemberMacro {
       let entries = viewTypes.map { "\($0).self as any AnyNativeView.Type" }.joined(separator: ", ")
       emitted.append(
         """
-        public static var _viewTypes: [any AnyNativeView.Type] {
+        nonisolated public static var _viewTypes: [any AnyNativeView.Type] {
           [\(raw: entries)]
         }
         """
@@ -148,12 +148,12 @@ public struct ExpoModuleMacro: MemberMacro {
     // to avoid emitting a duplicate declaration.
     if !inheritsFromAny(classDecl, names: ["Module", "BaseModule"]) {
       if !hasStoredProperty(classDecl, named: "appContext") {
-        emitted.append("public weak var appContext: AppContext?")
+        emitted.append("nonisolated(unsafe) public weak var appContext: AppContext?")
       }
       if !hasAppContextInitializer(classDecl) {
         emitted.append(
           """
-          public required init(appContext: AppContext) {
+          nonisolated public required init(appContext: AppContext) {
             self.appContext = appContext
           }
           """
@@ -257,9 +257,10 @@ extension ExpoModuleMacro: ExtensionMacro {
     // would be redundant and error.
     if protocols.contains(where: { $0.trimmedDescription == "AnyModule" }),
       let classDecl = declaration.as(ClassDeclSyntax.self),
-      !inheritsFromAny(classDecl, names: ["Module", "BaseModule", "AnyModule"])
+      !inheritsFromAny(classDecl, names: ["Module", "BaseModule"]),
+      !inheritsProtocol(named: "AnyModule", in: classDecl)
     {
-      let conformance: DeclSyntax = "extension \(type.trimmed): AnyModule {}"
+      let conformance: DeclSyntax = "extension \(type.trimmed): nonisolated AnyModule {}"
       extensions.append(conformance.cast(ExtensionDeclSyntax.self))
     }
     if let sendable = uncheckedSendableExtension(for: type, of: declaration, conformingTo: protocols) {

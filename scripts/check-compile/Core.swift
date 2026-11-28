@@ -1460,16 +1460,21 @@ extension EventEmitter {
     appContext?.emittedEvents.append("emit:\(event)")
   }
 
-  public func emit<Payload: AnyArgument>(event: String, payload: Payload) {
+  public func emit<Payload: JavaScriptEncodable>(event: String, payload: sending Payload) {
+    appContext?.emittedEvents.append("emit:\(event):\(payload)")
+  }
+
+  @_disfavoredOverload
+  public func emit<Payload: AnyArgument>(event: String, payload: sending Payload) {
     appContext?.emittedEvents.append("emit:\(event):\(payload)")
   }
 
   public func emit<Payload>(
     event: String,
-    payload: Payload,
+    payload: sending Payload,
     encode:
-      @escaping @JavaScriptActor (Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime) throws ->
-      Void
+      @escaping @Sendable @JavaScriptActor (Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime)
+      throws -> Void
   ) {
     appContext?.emittedEvents.append("emit:\(event):\(payload)")
   }
@@ -1478,36 +1483,44 @@ extension EventEmitter {
     appContext?.emittedEvents.append("inline:\(event)")
   }
 
-  public func emitInline<Payload: JavaScriptEncodable>(event: String, payload: Payload) {
-    appContext?.emittedEvents.append("inline:\(event):\(payload)")
+  public func emitInline<Payload: JavaScriptEncodable & ~Copyable>(event: String, payload: consuming sending Payload) {
+    appContext?.emittedEvents.append("inline:\(event)")
   }
 
-  public func emitInline<Payload>(
+  public func emitInline<Payload: ~Copyable>(
     event: String,
-    payload: Payload,
+    payload: consuming sending Payload,
     encode:
-      @escaping @JavaScriptActor (Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime) throws ->
-      Void
+      @escaping @Sendable @JavaScriptActor (
+        consuming Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime
+      ) throws -> Void
   ) {
-    appContext?.emittedEvents.append("inline:\(event):\(payload)")
+    appContext?.emittedEvents.append("inline:\(event)")
   }
 
+  @available(*, noasync)
   public func emitBlocking(event: String) {
     appContext?.emittedEvents.append("blocking:\(event)")
   }
 
-  public func emitBlocking<Payload: JavaScriptEncodable>(event: String, payload: Payload) {
-    appContext?.emittedEvents.append("blocking:\(event):\(payload)")
+  @available(*, noasync)
+  public func emitBlocking<Payload: JavaScriptEncodable & ~Copyable>(
+    event: String,
+    payload: consuming sending Payload
+  ) {
+    appContext?.emittedEvents.append("blocking:\(event)")
   }
 
-  public func emitBlocking<Payload>(
+  @available(*, noasync)
+  public func emitBlocking<Payload: ~Copyable>(
     event: String,
-    payload: Payload,
+    payload: consuming sending Payload,
     encode:
-      @escaping @JavaScriptActor (Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime) throws ->
-      Void
+      @escaping @Sendable @JavaScriptActor (
+        consuming Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime
+      ) throws -> Void
   ) {
-    appContext?.emittedEvents.append("blocking:\(event):\(payload)")
+    appContext?.emittedEvents.append("blocking:\(event)")
   }
 }
 
@@ -1522,12 +1535,15 @@ public struct ModuleDefinitionBuilder {
   }
 }
 
-public protocol AnyModule: AnyObject, EventEmitter {
+public protocol AnyModule: AnyObject, AnyArgument {
+  var appContext: AppContext? { get }
   static var _jsName: String { get }
   static var _classTypes: [any AnyJavaScriptClass.Type] { get }
   static var _viewTypes: [any AnyNativeView.Type] { get }
 
   init(appContext: AppContext)
+
+  func definition() -> ModuleDefinition
 
   @JavaScriptActor
   func _decorateModule(object: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws
@@ -1540,29 +1556,40 @@ extension AnyModule {
   public static var _classTypes: [any AnyJavaScriptClass.Type] { [] }
   public static var _viewTypes: [any AnyNativeView.Type] { [] }
 
+  public func definition() -> ModuleDefinition {
+    return ModuleDefinition()
+  }
+
   @JavaScriptActor
   public func _decorateModule(object: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {}
 }
 
-open class Module: AnyModule, @unchecked Sendable {
+open class BaseModule: EventEmitter, @unchecked Sendable {
   public weak var appContext: AppContext?
 
   public required init(appContext: AppContext) {
     self.appContext = appContext
   }
+}
 
-  open func definition() -> ModuleDefinition {
-    return ModuleDefinition()
-  }
+public typealias Module = AnyModule & BaseModule
+
+/// Exercises `AnyModule` conformance from a nonisolated generic context, matching
+/// `ModuleRegistry.register(moduleType:)` in `expo-modules-core`.
+public func registerModule<M: AnyModule>(_ type: M.Type, appContext: AppContext) -> M {
+  _ = type._jsName
+  _ = type._classTypes
+  _ = type._viewTypes
+  return type.init(appContext: appContext)
 }
 
 @attached(accessor)
-@attached(peer, names: prefixed(_assertTypesConformance_))
+@attached(peer, names: arbitrary)
 public macro Event(_ name: String? = nil, _ options: EventOptions...) =
   #externalMacro(module: "ExpoModulesMacros", type: "EventMacro")
 
 @attached(accessor)
-@attached(peer, names: prefixed(_assertTypesConformance_))
+@attached(peer, names: arbitrary)
 public macro Event(_ options: EventOptions...) =
   #externalMacro(module: "ExpoModulesMacros", type: "EventMacro")
 
@@ -1572,7 +1599,7 @@ public macro Event(_ options: EventOptions...) =
   named(_classTypes),
   named(_viewTypes),
   named(appContext),
-  named(init(appContext:)),
+  named(init),
   named(_decorateModule),
   named(_assertTypesConformance)
 )

@@ -7,7 +7,7 @@ import Core
 // `let` optional, longhand `Optional<T>`, and a stored property with a `didSet` observer.
 // `Client.swift` constructs and decodes it from the `.swiftinterface`.
 @Record
-public struct OptionalDefaultsRecord {
+public struct OptionalDefaultsRecord: Sendable {
   private nonisolated static let defaultLimit = 5
 
   public var limit: Int? = defaultLimit

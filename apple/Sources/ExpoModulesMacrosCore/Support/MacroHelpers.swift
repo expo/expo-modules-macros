@@ -632,12 +632,13 @@ public func withoutBackticks(_ name: String) -> String {
 }
 
 /// Formats an identifier for argument-label position (`foo(label: value)`). Swift rejects
-/// backtick-escaped keywords in argument lists except `inout`, which cannot appear unescaped.
+/// backtick-escaped keywords in argument lists except `inout` and `_`, which cannot appear
+/// unescaped, and raw identifiers (such as non-ASCII or punctuation spellings) keep their backticks.
 internal func argumentLabel(for name: String) -> String {
   let bare = withoutBackticks(name)
-  guard bare != name, bare != "inout",
-    let first = bare.first, first.isLetter || first == "_",
-    bare.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" })
+  guard bare != name, bare != "inout", bare != "_",
+    let first = bare.first, first.isASCII && (first.isLetter || first == "_"),
+    bare.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") })
   else {
     return name
   }

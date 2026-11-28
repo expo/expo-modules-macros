@@ -434,6 +434,31 @@ func checkUnions() throws -> [String] {
 
   let nullUnion = try decodeValue(FlexibleUnion.self, from: .null, in: runtime)
   expect(try nullUnion.as(String?.self), nil, "FlexibleUnion null decodes to maybeText(nil)")
+
+  let keywordInt = try decodeValue(KeywordLabelUnion.self, from: .number(9), in: runtime)
+  expect(try keywordInt.as(Int.self), 9, "KeywordLabelUnion default label decode")
+  let keywordText = try decodeValue(KeywordLabelUnion.self, from: .string("hi"), in: runtime)
+  expect(try keywordText.as(String.self), "hi", "KeywordLabelUnion inout label decode")
+  return failures
+}
+
+// Exercises `AnyModule` conformance from a nonisolated context, as `ModuleRegistry` in core does.
+nonisolated func checkModuleRegistration() -> [String] {
+  var failures: [String] = []
+  let runtime = JavaScriptRuntime()
+  let appContext = AppContext(runtime: runtime)
+  let kitchenSink = registerModule(KitchenSinkModule.self, appContext: appContext)
+  if kitchenSink.appContext !== appContext {
+    failures.append("registerModule(KitchenSinkModule.self) didn't set appContext")
+  }
+  let subclass = registerModule(SubclassModule.self, appContext: appContext)
+  if subclass.appContext !== appContext {
+    failures.append("registerModule(SubclassModule.self) didn't set appContext")
+  }
+  let mainActor = registerModule(MainActorModule.self, appContext: appContext)
+  if mainActor.appContext !== appContext {
+    failures.append("registerModule(MainActorModule.self) didn't set appContext")
+  }
   return failures
 }
 
@@ -471,19 +496,22 @@ func checkModules() throws -> [String] {
     "KitchenSinkModule boundSymbols"
   )
 
-  module.onPing()
-  module.onProgress(42)
-  module.onCustom(.text("ok"))
-  module.onRange((start: 1, end: 2))
+  let subclassModule = SubclassModule(appContext: appContext)
+  subclassModule.onPing()
+  subclassModule.onProgress(42)
+  subclassModule.onOptions(OptionalDefaultsRecord())
+  subclassModule.onCustom(.text("ok"))
+  subclassModule.onRange((start: 1, end: 2))
   expect(
     appContext.emittedEvents,
     [
       "emit:ping",
       "emit:progress:42",
-      "inline:customEvent:text(\"ok\")",
-      "blocking:range:(start: 1, end: 2)",
+      "emit:options:OptionalDefaultsRecord(limit: Optional(5), note: nil, tag: nil, retries: 1, observerCount: 0)",
+      "inline:customEvent",
+      "blocking:range",
     ],
-    "KitchenSinkModule emittedEvents"
+    "SubclassModule emittedEvents"
   )
 
   appContext.emittedEvents.removeAll()
@@ -497,7 +525,7 @@ func checkModules() throws -> [String] {
 
 let failures =
   try await check() + checkViews() + checkSharedObjects() + checkJSClasses() + checkRecords() + checkUnions()
-  + checkModules()
+  + checkModuleRegistration() + checkModules()
 for failure in failures {
   print("error: \(failure)")
 }
