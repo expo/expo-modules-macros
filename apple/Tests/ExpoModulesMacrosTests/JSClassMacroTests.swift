@@ -1072,4 +1072,33 @@ struct JSClassMacroTests {
         """
     )
   }
+
+  @Test
+  func `@SharedObject diagnoses a co-located @ExpoModulesCore.JSClass attribute`() {
+    assertExpansion(
+      """
+      @SharedObject
+      @ExpoModulesCore.JSClass
+      public final class Cache: SharedObject {}
+      """,
+      expandedSource: """
+        @ExpoModulesCore.JSClass
+        public final class Cache: SharedObject {}
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "A @SharedObject class can't also have @JSClass: @SharedObject gives the class its JavaScript class. Remove @JSClass",
+          line: 2,
+          column: 1,
+          severity: .error,
+          fixIts: [FixItSpec(message: "Remove '@JSClass'")]
+        )
+      ],
+      fixedSource: """
+        @SharedObject
+        public final class Cache: SharedObject {}
+        """
+    )
+  }
 }
