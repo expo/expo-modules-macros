@@ -150,10 +150,14 @@ private func inheritsAny(_ classDecl: ClassDeclSyntax, names: Set<String>) -> Bo
     return false
   }
   for entry in inherited {
+    var type = entry.type
+    while let attributed = type.as(AttributedTypeSyntax.self) {
+      type = attributed.baseType
+    }
     let name: String?
-    if let identifier = entry.type.as(IdentifierTypeSyntax.self) {
+    if let identifier = type.as(IdentifierTypeSyntax.self) {
       name = withoutBackticks(identifier.name.text)
-    } else if let member = entry.type.as(MemberTypeSyntax.self) {
+    } else if let member = type.as(MemberTypeSyntax.self) {
       name = withoutBackticks(member.name.text)
     } else {
       name = nil
@@ -312,7 +316,8 @@ private final class QualifiedMacroAttributeRewriter: SyntaxRewriter {
 
   override func visit(_ node: AttributeSyntax) -> AttributeSyntax {
     let matchedOriginal: RawDeletion?
-    if let member = node.attributeName.as(MemberTypeSyntax.self),
+    if node.parent?.parent?.is(DeclSyntax.self) == true,
+      let member = node.attributeName.as(MemberTypeSyntax.self),
       member.baseType.as(IdentifierTypeSyntax.self)?.name.text == macrosModuleName,
       macroNames.contains(member.name.text)
     {

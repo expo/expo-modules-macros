@@ -416,7 +416,11 @@ internal func inheritsFromAny(_ classDecl: ClassDeclSyntax, names: Set<String>) 
     return false
   }
   for entry in inherited {
-    if let name = baseIdentifier(of: entry.type), names.contains(name) {
+    var type = entry.type
+    while let attributed = type.as(AttributedTypeSyntax.self) {
+      type = attributed.baseType
+    }
+    if let name = baseIdentifier(of: type), names.contains(name) {
       return true
     }
   }

@@ -81,9 +81,6 @@ extension Scanner {
         otherTrees: otherTrees,
         expander: expander
       )
-      if !fixed.applied.isEmpty {
-        trees[index] = Parser.parse(source: fixed.source)
-      }
       writeToStandardError(renderSkippedFixIts(fixed, file: item.expanded.file))
       guard !fixed.applied.isEmpty else {
         continue
@@ -98,6 +95,9 @@ extension Scanner {
           failedFiles += 1
           continue
         }
+      }
+      if index + 1 < sources.count {
+        trees[index] = Parser.parse(source: fixed.source)
       }
       writeToStandardOutput(renderAppliedFixIts(fixed, file: item.expanded.file))
       appliedCount += fixed.applied.count

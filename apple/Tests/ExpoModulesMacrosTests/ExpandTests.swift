@@ -448,6 +448,8 @@ struct ExpandTests {
 
       @OtherModule.ExpoModule
       public final class Unrelated {}
+
+      let typeAttr: @ExpoModulesCore.JS () -> Void
       """
     let result = expandMacros(source: source, file: "Qualified.swift", symbols: [])
     let expansion = try #require(result.expansions.only)
@@ -461,6 +463,7 @@ struct ExpandTests {
     #expect(expansion.source.contains("public override class var _jsName: String {\n    \"Circle\""))
     #expect(!expansion.source.contains("extension Circle"))
     #expect(expansion.source.contains("@OtherModule.ExpoModule"))
+    #expect(expansion.source.contains("let typeAttr: @ExpoModulesCore.JS () -> Void"))
     let reported = result.diagnostics.filter { $0.message.hasPrefix("A @JSClass class can't be a shared object") }
     #expect(reported.map { [$0.line, $0.column] } == [[32, 1]])
   }
@@ -489,13 +492,23 @@ struct ExpandTests {
 
       @JSClass
       public final class SubConforming: ConformingBase {}
+
+      open class NonisolatedBase: NSObject, nonisolated AnySharedObject {}
+
+      @JSClass
+      public final class SubNonisolated: NonisolatedBase {}
+
+      @JSClass
+      public final class DirectNonisolated: nonisolated AnySharedObject {}
       """
     let result = expandMacros(source: source, file: "SharedBases.swift", symbols: [])
     let reported = result.diagnostics.filter { $0.message.hasPrefix("A @JSClass class can't be a shared object") }
-    #expect(reported.map(\.line) == [3, 8])
+    #expect(reported.map(\.line) == [3, 8, 13, 16])
     let expansion = try #require(result.expansions.only)
     #expect(!expansion.source.contains("extension SubDirect"))
     #expect(!expansion.source.contains("extension SubConforming"))
+    #expect(!expansion.source.contains("extension SubNonisolated"))
+    #expect(!expansion.source.contains("extension DirectNonisolated"))
   }
 
   @Test
