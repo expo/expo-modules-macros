@@ -65,7 +65,13 @@ final class DetectionVisitor: SyntaxVisitor {
 
   override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
     if isTopLevel(node) {
-      record(attributes: node.attributes, modifiers: node.modifiers, name: node.name.text, kind: "class", at: node)
+      record(
+        attributes: node.attributes,
+        modifiers: node.modifiers,
+        name: node.name.identifierName,
+        kind: "class",
+        at: node
+      )
     }
     // Members live in the type body; we never report them, so there's no reason to descend.
     return .skipChildren
@@ -73,7 +79,13 @@ final class DetectionVisitor: SyntaxVisitor {
 
   override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
     if isTopLevel(node) {
-      record(attributes: node.attributes, modifiers: node.modifiers, name: node.name.text, kind: "struct", at: node)
+      record(
+        attributes: node.attributes,
+        modifiers: node.modifiers,
+        name: node.name.identifierName,
+        kind: "struct",
+        at: node
+      )
     }
     return .skipChildren
   }

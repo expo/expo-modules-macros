@@ -801,4 +801,25 @@ struct ScanTests {
       #expect(byName["UnspelledModule"] == "internal")
     }
   }
+
+  @Test
+  func `Strips backticks from class and struct names in scanPackages`() throws {
+    try withTree([
+      (
+        "Escaped.swift",
+        """
+        @ExpoModule
+        public final class `Default`: Module {}
+
+        @ExpoView<CardProps>
+        public struct `Switch`: View {}
+        """
+      )
+    ]) { result in
+      #expect(result.modules.map(\.name) == ["Default"])
+      #expect(result.modules.map(\.jsName) == ["Default"])
+      #expect(result.views.map(\.name) == ["Switch"])
+      #expect(result.views.map(\.jsName) == ["Switch"])
+    }
+  }
 }

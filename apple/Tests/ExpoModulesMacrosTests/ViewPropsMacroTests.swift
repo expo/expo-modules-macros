@@ -6184,4 +6184,30 @@ struct ViewPropsMacroTests {
       ]
     )
   }
+
+  @Test
+  func `An event prop typed Swift.Optional<() -> Void> produces the optional-event diagnostic`() {
+    assertExpansion(
+      """
+      @ViewProps
+      struct Props {
+        var onTap: Swift.Optional<() -> Void> = nil
+      }
+      """,
+      expandedSource: """
+        struct Props {
+          var onTap: Swift.Optional<() -> Void> = nil
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "Event props cannot be optional: 'onTap' is registered once at view creation, so its presence can't vary. Drop the '?'",
+          line: 3,
+          column: 14,
+          fixIts: [FixItSpec(message: "Make 'onTap' non-optional")]
+        )
+      ]
+    )
+  }
 }

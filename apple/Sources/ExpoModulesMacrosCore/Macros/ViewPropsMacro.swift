@@ -1270,20 +1270,10 @@ private func underlyingFunctionType(of type: TypeSyntax) -> FunctionTypeSyntax? 
   if let attributed = type.as(AttributedTypeSyntax.self) {
     return underlyingFunctionType(of: attributed.baseType)
   }
-  if let optional = type.as(OptionalTypeSyntax.self) {
-    return underlyingFunctionType(of: optional.wrappedType)
-  }
-  if let implicitlyUnwrapped = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
-    return underlyingFunctionType(of: implicitlyUnwrapped.wrappedType)
-  }
-  // The long spelling of an optional: `Optional<() -> Void>` has to reach the same diagnostic as
-  // `(() -> Void)?` and `(() -> Void)!`, or the same declaration would be an event in one spelling
-  // and a value prop in another.
-  if let identifier = type.as(IdentifierTypeSyntax.self),
-    identifier.name.text == "Optional",
-    let argument = identifier.genericArgumentClause?.arguments.first,
-    case .type(let wrapped) = argument.argument
-  {
+  // `(() -> Void)?`, `(() -> Void)!`, `Optional<() -> Void>`, and `Swift.Optional<() -> Void>` all
+  // reach the same diagnostic, or the same declaration would be an event in one spelling and a
+  // value prop in another.
+  if let wrapped = optionalWrappedType(type) {
     return underlyingFunctionType(of: wrapped)
   }
   return nil
