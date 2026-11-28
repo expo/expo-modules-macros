@@ -631,6 +631,19 @@ public func withoutBackticks(_ name: String) -> String {
   return String(name)
 }
 
+/// Formats an identifier for argument-label position (`foo(label: value)`). Swift rejects
+/// backtick-escaped keywords in argument lists except `inout`, which cannot appear unescaped.
+internal func argumentLabel(for name: String) -> String {
+  let bare = withoutBackticks(name)
+  guard bare != name, bare != "inout",
+    let first = bare.first, first.isLetter || first == "_",
+    bare.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" })
+  else {
+    return name
+  }
+  return bare
+}
+
 /// A generated identifier built from a member's name, such as `countDescriptor` from `count`. The
 /// affixes join the bare name, and an escaped name keeps the backticks around the whole result
 /// (`` `class` `` gives `` `classDescriptor` ``), since the bare name may not be an identifier on

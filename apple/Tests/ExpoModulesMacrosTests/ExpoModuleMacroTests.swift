@@ -3697,7 +3697,9 @@ struct ExpoModuleMacroTests {
 
           public static let _jsName = "MyModule"
 
-          public static let _viewTypes: [any AnyNativeView.Type] = [CardView.self as any AnyNativeView.Type, BadgeView.self as any AnyNativeView.Type]
+          public static var _viewTypes: [any AnyNativeView.Type] {
+            [CardView.self as any AnyNativeView.Type, BadgeView.self as any AnyNativeView.Type]
+          }
         }
         """
     )
@@ -3716,9 +3718,13 @@ struct ExpoModuleMacroTests {
 
           public static let _jsName = "MyModule"
 
-          public static let _classTypes: [any AnyJavaScriptClass.Type] = [Cache.self as any AnyJavaScriptClass.Type]
+          public static var _classTypes: [any AnyJavaScriptClass.Type] {
+            [Cache.self as any AnyJavaScriptClass.Type]
+          }
 
-          public static let _viewTypes: [any AnyNativeView.Type] = [CardView.self as any AnyNativeView.Type]
+          public static var _viewTypes: [any AnyNativeView.Type] {
+            [CardView.self as any AnyNativeView.Type]
+          }
         }
         """
     )
@@ -3756,7 +3762,9 @@ struct ExpoModuleMacroTests {
 
           public static let _jsName = "MyModule"
 
-          public static let _viewTypes: [any AnyNativeView.Type] = [Outer.CardView.self as any AnyNativeView.Type]
+          public static var _viewTypes: [any AnyNativeView.Type] {
+            [Outer.CardView.self as any AnyNativeView.Type]
+          }
         }
         """
     )
@@ -3824,7 +3832,7 @@ struct ExpoModuleMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "default", received: arguments.count, required: 1, maximum: 1))
               }
               let arg0 = try Int.decode(arguments.unownedValue(at: 0), in: runtime)
-              let value = self.`default`(`in`: arg0)
+              let value = self.`default`(in: arg0)
               try Int.encode(value, into: result, in: runtime)
             }
             let `classDescriptor` = runtime.createObject()

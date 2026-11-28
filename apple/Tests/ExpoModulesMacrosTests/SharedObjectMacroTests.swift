@@ -2077,7 +2077,9 @@ struct ExpoModuleClassesTests {
 
           public static let _jsName = "MyModule"
 
-          public static let _classTypes: [any AnyJavaScriptClass.Type] = [Cache.self as any AnyJavaScriptClass.Type, UserSession.self as any AnyJavaScriptClass.Type]
+          public static var _classTypes: [any AnyJavaScriptClass.Type] {
+            [Cache.self as any AnyJavaScriptClass.Type, UserSession.self as any AnyJavaScriptClass.Type]
+          }
         }
         """
     )
@@ -2239,7 +2241,9 @@ struct ExpoModuleClassesTests {
 
           public static let _jsName = "CustomName"
 
-          public static let _classTypes: [any AnyJavaScriptClass.Type] = [Cache.self as any AnyJavaScriptClass.Type]
+          public static var _classTypes: [any AnyJavaScriptClass.Type] {
+            [Cache.self as any AnyJavaScriptClass.Type]
+          }
 
           @JavaScriptActor
           public func _decorateModule(object: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {

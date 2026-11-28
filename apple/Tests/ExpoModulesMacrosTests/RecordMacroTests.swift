@@ -1884,7 +1884,7 @@ struct RecordMacroTests {
             let field0 = try object.withUnownedProperty(_propNames._name0) { `defaultJSValue` in
               return `defaultJSValue`.isUndefined() ? 0 : try Int.decode(`defaultJSValue`, in: runtime)
             }
-            return Self(`default`: field0)
+            return Self(default: field0)
           }
 
           @JavaScriptActor
@@ -2477,7 +2477,7 @@ struct RecordMacroTests {
               }
               return try String.decode(`classJSValue`, in: runtime)
             }
-            return Self(`default`: field0, `class`: field1)
+            return Self(default: field0, class: field1)
           }
 
           @JavaScriptActor

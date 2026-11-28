@@ -114,7 +114,13 @@ public struct ExpoModuleMacro: MemberMacro {
     let classTypes = classListArgument(of: node, label: "classes")
     if !classTypes.isEmpty {
       let entries = classTypes.map { "\($0).self as any AnyJavaScriptClass.Type" }.joined(separator: ", ")
-      emitted.append("public static let _classTypes: [any AnyJavaScriptClass.Type] = [\(raw: entries)]")
+      emitted.append(
+        """
+        public static var _classTypes: [any AnyJavaScriptClass.Type] {
+          [\(raw: entries)]
+        }
+        """
+      )
     }
 
     // View types are registered by type, not spliced as definitions: an `@ExpoView` emits no
@@ -127,7 +133,13 @@ public struct ExpoModuleMacro: MemberMacro {
     let viewTypes = classListArgument(of: node, label: "views")
     if !viewTypes.isEmpty {
       let entries = viewTypes.map { "\($0).self as any AnyNativeView.Type" }.joined(separator: ", ")
-      emitted.append("public static let _viewTypes: [any AnyNativeView.Type] = [\(raw: entries)]")
+      emitted.append(
+        """
+        public static var _viewTypes: [any AnyNativeView.Type] {
+          [\(raw: entries)]
+        }
+        """
+      )
     }
 
     // `Module`/`BaseModule` already provide `appContext` storage and the
