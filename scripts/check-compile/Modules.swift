@@ -48,6 +48,9 @@ public final class KitchenSinkModule {
   }
 
   @JS
+  public func reset() {}
+
+  @JS
   public func syncAdd(_ a: Int, _ b: Int = 1, tag: String?) throws -> Int {
     return a + b
   }

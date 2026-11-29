@@ -599,7 +599,7 @@ func checkModules() throws -> [String] {
   expect(
     object.storage.boundFunctions,
     [
-      "syncAdd", "compute", "computeAsync", "loadConcurrent", "withRuntime", "withClosures",
+      "reset", "syncAdd", "compute", "computeAsync", "loadConcurrent", "withRuntime", "withClosures",
       "asyncWithClosure", "runWithClosure", "runWithClosureAsync", "nonThrowingTyped",
       "rethrowingHelper", "abortSync", "abortAsync", "abortOnlyAsync", "default", "shift",
     ],
