@@ -199,22 +199,6 @@ private func additionalHintTrees(
   }
 }
 
-/// The bytes of a UTF-8 byte order mark.
-let utf8ByteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
-
-/// The contents of the file at `path` as text, without a UTF-8 byte order mark, and the bytes that
-/// were read. `nil` when the file can't be read or isn't UTF-8.
-func readSource(atPath path: String) -> (source: String, contents: Data)? {
-  guard let contents = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
-    return nil
-  }
-  let text = contents.starts(with: utf8ByteOrderMark) ? contents.dropFirst(utf8ByteOrderMark.count) : contents[...]
-  guard let source = String(bytes: text, encoding: .utf8) else {
-    return nil
-  }
-  return (source, contents)
-}
-
 /// The expanded sources as text. A single expansion is printed as it is; more than one each get a
 /// `// <file>` or `// <file>: <symbol>` header and are separated by an empty line.
 func renderExpansions(_ files: [ExpandedFile]) -> String {
