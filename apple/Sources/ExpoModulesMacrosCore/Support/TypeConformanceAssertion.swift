@@ -69,7 +69,14 @@ internal func directionalConformanceAssertion(name: String, types: [AssertedType
   }
   let staticKeyword = isStatic ? "static " : ""
   let peerName = derivedIdentifier(from: name, prefix: "_assertTypesConformance_")
-  let bodyLines = assertion.renderLines(shadowingNames: [assertion.bareHelperName])
+  let allShadowing: Set<String> = [assertion.bareHelperName]
+  var reservedNames = allShadowing
+  var aliasCounter = 0
+  let bodyLines = assertion.renderLines(
+    shadowingNames: allShadowing,
+    reservedNames: &reservedNames,
+    aliasCounter: &aliasCounter
+  )
   return """
     private \(raw: staticKeyword)func \(raw: peerName)() {
     \(raw: bodyLines.joined(separator: "\n"))
@@ -132,21 +139,20 @@ internal func memberConformanceAssertion(name: String, types: [AssertedType]) ->
 /// caller emits nothing.
 internal func typeConformanceAssertions(
   for assertions: [ConformanceAssertion],
-  constraint: String
+  constraint: String,
+  shadowingNames: Set<String> = []
 ) -> DeclSyntax? {
   let constraintIdentifiers = typeIdentifierTokens(in: [constraint])
-  let memberNames = Set(assertions.map { withoutBackticks($0.name) })
-  var aliasIndex = 0
-  var bodies: [String] = []
-  var helperCounts: [String: Int] = [:]
-  struct ResolvedAssertion {
+  struct PreparedAssertion {
     let helperName: String
     let bareHelperName: String
-    let lines: [String]
+    let distinctTypes: [String]
   }
-  var resolved: [ResolvedAssertion] = []
-
+  var prepared: [PreparedAssertion] = []
+  var helperCounts: [String: Int] = [:]
+  var allShadowing = shadowingNames
   for assertion in assertions {
+    allShadowing.insert(withoutBackticks(assertion.name))
     let distinct = distinctAssertableTypes(assertion.types, constraint: constraint)
     guard !distinct.isEmpty else {
       continue
@@ -157,31 +163,40 @@ internal func typeConformanceAssertions(
       ? unusedName(derivedIdentifier(from: assertion.name, prefix: "_assert_"), in: constraintIdentifiers)
       : assertion.name
     let bareHelperName = withoutBackticks(helperName)
+    allShadowing.insert(bareHelperName)
     helperCounts[bareHelperName, default: 0] += 1
-
-    var lines = ["func \(helperName)(\(opaqueMetatypeParameter(constraint: constraint))) {}"]
-    for type in distinct {
-      let typeTokens = typeIdentifierTokens(in: [type])
-      if !typeTokens.isDisjoint(with: memberNames) {
-        let alias = "_Type\(aliasIndex)"
-        aliasIndex += 1
-        lines.append("typealias \(alias) = \(type)")
-        lines.append("\(helperName)(\(alias).self)")
-      } else {
-        lines.append("\(helperName)(\(type).self)")
-      }
-    }
-    resolved.append(ResolvedAssertion(helperName: helperName, bareHelperName: bareHelperName, lines: lines))
+    prepared.append(
+      PreparedAssertion(helperName: helperName, bareHelperName: bareHelperName, distinctTypes: distinct)
+    )
   }
-  guard !resolved.isEmpty else {
+  guard !prepared.isEmpty else {
     return nil
   }
 
-  for item in resolved {
+  var reservedNames = allShadowing
+  var aliasIndex = 0
+  var bodies: [String] = []
+  for item in prepared {
+    var lines = ["func \(item.helperName)(\(opaqueMetatypeParameter(constraint: constraint))) {}"]
+    for type in item.distinctTypes {
+      let typeTokens = typeIdentifierTokens(in: [type])
+      if !typeTokens.isDisjoint(with: allShadowing) {
+        while reservedNames.contains("_Type\(aliasIndex)") {
+          aliasIndex += 1
+        }
+        let alias = "_Type\(aliasIndex)"
+        aliasIndex += 1
+        reservedNames.insert(alias)
+        lines.append("typealias \(alias) = \(type)")
+        lines.append("\(item.helperName)(\(alias).self)")
+      } else {
+        lines.append("\(item.helperName)(\(type).self)")
+      }
+    }
     if helperCounts[item.bareHelperName, default: 0] > 1 {
-      bodies.append((["do {"] + item.lines.map { "  \($0)" } + ["}"]).joined(separator: "\n"))
+      bodies.append((["do {"] + lines.map { "  \($0)" } + ["}"]).joined(separator: "\n"))
     } else {
-      bodies.append(item.lines.joined(separator: "\n"))
+      bodies.append(lines.joined(separator: "\n"))
     }
   }
   return """
@@ -321,14 +336,22 @@ internal struct MemberConformanceAssertion {
 
   /// Renders the helper declaration, any local `typealias` needed to avoid shadowing by
   /// `shadowingNames`, and the call.
-  func renderLines(shadowingNames: Set<String>, aliasCounter: inout Int) -> [String] {
+  func renderLines(
+    shadowingNames: Set<String>,
+    reservedNames: inout Set<String>,
+    aliasCounter: inout Int
+  ) -> [String] {
     var lines = [helper]
     var passed: [String] = []
     for parameter in parameters {
       let exprType: String
       if !typeIdentifierTokens(in: [parameter.type]).isDisjoint(with: shadowingNames) {
+        while reservedNames.contains("_Type\(aliasCounter)") {
+          aliasCounter += 1
+        }
         let alias = "_Type\(aliasCounter)"
         aliasCounter += 1
+        reservedNames.insert(alias)
         lines.append("typealias \(alias) = \(parameter.type)")
         exprType = alias
       } else {
@@ -341,11 +364,6 @@ internal struct MemberConformanceAssertion {
     lines.append("\(helperName)(\(passed.joined(separator: ", ")))")
     return lines
   }
-
-  func renderLines(shadowingNames: Set<String>) -> [String] {
-    var counter = 0
-    return renderLines(shadowingNames: shadowingNames, aliasCounter: &counter)
-  }
 }
 
 /// One assertion member covering the `@JS` members of an `@ExpoModule` or `@SharedObject` class, which
@@ -354,18 +372,26 @@ internal struct MemberConformanceAssertion {
 /// only by argument types) sit in their own `do` block. Types referencing a member/helper name are bound
 /// through a local `typealias` so they resolve in type position. Returns `nil` when no member has a
 /// type to assert.
-internal func classConformanceAssertions(_ assertions: [MemberConformanceAssertion]) -> DeclSyntax? {
+internal func classConformanceAssertions(
+  _ assertions: [MemberConformanceAssertion],
+  shadowingNames: Set<String> = []
+) -> DeclSyntax? {
   guard !assertions.isEmpty else {
     return nil
   }
-  let shadowingNames = Set(assertions.map(\.bareHelperName))
+  let allShadowing = shadowingNames.union(assertions.map(\.bareHelperName))
+  var reservedNames = allShadowing
   var signatureCounts: [String: Int] = [:]
   for assertion in assertions {
     signatureCounts[assertion.signature, default: 0] += 1
   }
   var aliasCounter = 0
   let lines = assertions.flatMap { assertion -> [String] in
-    let rendered = assertion.renderLines(shadowingNames: shadowingNames, aliasCounter: &aliasCounter)
+    let rendered = assertion.renderLines(
+      shadowingNames: allShadowing,
+      reservedNames: &reservedNames,
+      aliasCounter: &aliasCounter
+    )
     guard signatureCounts[assertion.signature, default: 0] > 1 else {
       return rendered
     }

@@ -216,9 +216,11 @@ private func didUpdatePropsDiagnostic(in memberBlock: MemberBlockSyntax, propsTy
       .with(\.trailingTrivia, trailingTrivia)
     let newParameter: FunctionParameterSyntax
     let fixItDescription: String
-    if parameter.secondName == nil && parameter.firstName.tokenKind == .wildcard {
+    if (parameter.secondName ?? parameter.firstName).tokenKind == .wildcard {
       newParameter =
         parameter
+        .with(\.firstName, .wildcardToken(leadingTrivia: parameter.firstName.leadingTrivia))
+        .with(\.secondName, nil)
         .with(\.type, newType)
         .with(\.ellipsis, nil)
         .with(\.defaultValue, nil)

@@ -63,6 +63,7 @@ public struct RecordMacro: MemberMacro, ExtensionMacro {
     let record = try validatedRecord(of: declaration)
     let properties = record.properties
     let cachesPropNames = !properties.isEmpty && !isInGenericContext(declaration, context: context)
+    let shadowingNames = declaredValueAndFunctionMemberNames(in: declaration)
 
     var members: [DeclSyntax] = []
 
@@ -75,7 +76,11 @@ public struct RecordMacro: MemberMacro, ExtensionMacro {
     let assertions = properties.map { property in
       ConformanceAssertion(name: property.name, types: property.freeForm == nil ? [property.type] : [])
     }
-    if let assertionMember = typeConformanceAssertions(for: assertions, constraint: javaScriptCodableProtocolName) {
+    if let assertionMember = typeConformanceAssertions(
+      for: assertions,
+      constraint: javaScriptCodableProtocolName,
+      shadowingNames: shadowingNames
+    ) {
       members.append(assertionMember)
     }
 
@@ -86,7 +91,7 @@ public struct RecordMacro: MemberMacro, ExtensionMacro {
       members.append(memberwiseInit(properties: properties))
     }
     members.append(fromJSObjectFactory())
-    members.append(fromDictionaryFactory())
+    members.append(fromDictionaryFactory(shadowingNames: shadowingNames))
     members.append(toDictionaryMethod(properties: properties))
     members.append(toObjectMethod())
     if cachesPropNames {
@@ -96,7 +101,8 @@ public struct RecordMacro: MemberMacro, ExtensionMacro {
       contentsOf: javaScriptCodableWitnesses(
         properties: properties,
         typeName: record.typeName,
-        cachesPropNames: cachesPropNames
+        cachesPropNames: cachesPropNames,
+        shadowingNames: shadowingNames
       )
     )
     return members
@@ -441,11 +447,13 @@ private func fromJSObjectFactory() -> DeclSyntax {
 
 /// `from(dictionary:appContext:)`, a `Record` requirement. A record converts only from JavaScript values,
 /// through `decode(_:in:)`, so it throws. Converting each property from a native `Any` would need the
-/// dynamic types of the 1.0 conversion API.
-private func fromDictionaryFactory() -> DeclSyntax {
+/// dynamic types of the 1.0 conversion API. When the type declares a member named `String`, uses
+/// string interpolation instead of `String(describing:)` so the member doesn't shadow `Swift.String`.
+private func fromDictionaryFactory(shadowingNames: Set<String>) -> DeclSyntax {
+  let typeDescription = shadowingNames.contains("String") ? "\"\\(Self.self)\"" : "String(describing: Self.self)"
   return """
     nonisolated public static func from(dictionary: [String: Any], appContext: AppContext) throws -> Self {
-      throw RecordDictionaryConversionException(String(describing: Self.self))
+      throw RecordDictionaryConversionException(\(raw: typeDescription))
     }
     """
 }
@@ -460,12 +468,13 @@ private struct DecodeLocalNames {
   let propNames: String
   let fields: [String]
   let jsValues: [String]
+  let reserved: Set<String>
 
   init(properties: [RecordProperty]) {
     var reserved = Set(properties.compactMap(\.defaultValueExpr).flatMap(identifierNames(in:)))
     func pick(_ base: String) -> String {
       let chosen = unusedName(base, in: reserved)
-      reserved.insert(chosen)
+      reserved.insert(withoutBackticks(chosen))
       return chosen
     }
     self.value = pick("value")
@@ -480,6 +489,7 @@ private struct DecodeLocalNames {
     }
     self.fields = fields
     self.jsValues = jsValues
+    self.reserved = reserved
   }
 }
 
@@ -504,22 +514,53 @@ private func factoryBody(properties: [RecordProperty], fieldLocals: [String], re
 private func jsObjectReadLines(
   properties: [RecordProperty],
   cachesPropNames: Bool,
-  names: DecodeLocalNames
+  names: DecodeLocalNames,
+  shadowingNames: Set<String>
 ) -> [String] {
-  let propertyNames = Set(properties.map(\.key))
   var lines: [String] = []
   for (index, property) in properties.enumerated() {
     let valueVar = names.jsValues[index]
-    let needsTypeAlias =
-      property.freeForm == nil && tupleConversion(of: property.type) == nil
-      && !typeIdentifierTokens(in: [property.type]).isDisjoint(with: propertyNames)
-    let decodeType = needsTypeAlias ? "_FieldType" : property.type
-    let decode = "try \(decodeCall(decodeType, freeForm: property.freeForm, from: valueVar, in: names.runtime))"
+    var closureReserved = shadowingNames.union(names.reserved)
+    var aliasesByType: [String: String] = [:]
+    var aliasLines: [String] = []
+    func alias(for type: String) -> String {
+      let spelled = expressionType(type)
+      if let existing = aliasesByType[spelled] {
+        return existing
+      }
+      let chosen = unusedName("_FieldType", in: closureReserved)
+      closureReserved.insert(chosen)
+      aliasesByType[spelled] = chosen
+      aliasLines.append("    typealias \(chosen) = \(spelled)")
+      return chosen
+    }
+
+    let decode: String
+    switch property.freeForm {
+    case .shape:
+      decode = "try \(decodeCall(property.type, freeForm: property.freeForm, from: valueVar, in: names.runtime))"
+    case .generic:
+      let decodeType =
+        !typeIdentifierTokens(in: [property.type]).isDisjoint(with: shadowingNames)
+        ? alias(for: property.type)
+        : property.type
+      decode = "try \(decodeCall(decodeType, freeForm: property.freeForm, from: valueVar, in: names.runtime))"
+    case nil:
+      if let tuple = tupleConversion(of: property.type) {
+        let aliased = tuple.aliasingShadowedTypes(in: shadowingNames, usage: .decode) { alias(for: $0) }
+        decode = "try \(aliased.decodeExpression(of: valueVar, in: names.runtime))"
+      } else {
+        let decodeType =
+          !typeIdentifierTokens(in: [property.type]).isDisjoint(with: shadowingNames)
+          ? alias(for: property.type)
+          : property.type
+        decode = "try \(decodeCall(decodeType, freeForm: nil, from: valueVar, in: names.runtime))"
+      }
+    }
+
     let propName = propNameArgument(for: property, at: index, cached: cachesPropNames, propNamesLocal: names.propNames)
     lines.append("  let \(names.fields[index]) = try \(names.object).withUnownedProperty(\(propName)) { \(valueVar) in")
-    if needsTypeAlias {
-      lines.append("    typealias _FieldType = \(expressionType(property.type))")
-    }
+    lines.append(contentsOf: aliasLines)
     if property.isRequired {
       lines.append("    guard !\(valueVar).isUndefined() else {")
       lines.append("      throw RecordPropertyRequiredException(\(swiftStringLiteral(property.key)))")
@@ -577,7 +618,8 @@ private func toObjectMethod() -> DeclSyntax {
 private func javaScriptCodableWitnesses(
   properties: [RecordProperty],
   typeName: String,
-  cachesPropNames: Bool
+  cachesPropNames: Bool,
+  shadowingNames: Set<String>
 ) -> [DeclSyntax] {
   let decodeNames = DecodeLocalNames(properties: properties)
   // An empty record still decodes only from an object, but has no property to read off it.
@@ -588,14 +630,27 @@ private func javaScriptCodableWitnesses(
   let decodeLookupLines =
     cachesPropNames ? propNamesLookupLines(propNamesLocal: decodeNames.propNames, runtime: decodeNames.runtime) : []
   let readLines =
-    decodeLookupLines + jsObjectReadLines(properties: properties, cachesPropNames: cachesPropNames, names: decodeNames)
+    decodeLookupLines
+    + jsObjectReadLines(
+      properties: properties,
+      cachesPropNames: cachesPropNames,
+      names: decodeNames,
+      shadowingNames: shadowingNames
+    )
   let decodeBody =
     objectLine + "\n" + factoryBody(properties: properties, fieldLocals: decodeNames.fields, readLines: readLines)
   let encodeLookupLines = cachesPropNames ? propNamesLookupLines() : []
+  let writeResult = objectWriteLines(
+    properties: properties,
+    of: "value",
+    cachesPropNames: cachesPropNames,
+    shadowingNames: shadowingNames
+  )
   let objectLines =
-    ["  let object = runtime.createObject()"]
+    writeResult.aliasLines
+    + ["  let object = runtime.createObject()"]
     + encodeLookupLines
-    + objectWriteLines(properties: properties, of: "value", cachesPropNames: cachesPropNames)
+    + writeResult.writeLines
   let encodeLines = objectLines + ["  return object.takeValue()"]
   let encodeIntoSlotLines = objectLines + ["  slot.emplace(object)"]
   let runtimeParamDecl =
@@ -632,8 +687,28 @@ private func javaScriptCodableWitnesses(
 /// `object` local. A property is encoded straight into the engine value that `setProperty` writes, through
 /// `JavaScriptEncodable.encode(_:into:in:)`, so a number, a boolean or a string never becomes a
 /// `JavaScriptValue`. A free-form property goes through the matching `JavaScriptValue` free-form method.
-private func objectWriteLines(properties: [RecordProperty], of record: String, cachesPropNames: Bool) -> [String] {
-  return properties.enumerated().map { index, property in
+private func objectWriteLines(
+  properties: [RecordProperty],
+  of record: String,
+  cachesPropNames: Bool,
+  shadowingNames: Set<String>
+) -> (aliasLines: [String], writeLines: [String]) {
+  var reserved = shadowingNames
+  var aliasesByType: [String: String] = [:]
+  var aliasLines: [String] = []
+  func alias(for type: String) -> String {
+    let spelled = expressionType(type)
+    if let existing = aliasesByType[spelled] {
+      return existing
+    }
+    let chosen = unusedName("_FieldType", in: reserved)
+    reserved.insert(chosen)
+    aliasesByType[spelled] = chosen
+    aliasLines.append("  typealias \(chosen) = \(spelled)")
+    return chosen
+  }
+
+  let writeLines = properties.enumerated().map { index, property -> String in
     let value = "\(record).\(property.name)"
     let encode: String
     switch property.freeForm {
@@ -650,14 +725,16 @@ private func objectWriteLines(properties: [RecordProperty], of record: String, c
       // A type that holds a tuple has no `encode(_:into:in:)`, so the tuple methods encode it into the
       // property's slot.
       if let tuple = tupleConversion(of: property.type) {
+        let aliased = tuple.aliasingShadowedTypes(in: shadowingNames, usage: .encode) { alias(for: $0) }
         return
-          "  try object.setProperty(\(propName)) { slot, runtime in try \(tuple.encodeCall(of: value, into: "slot")) }"
+          "  try object.setProperty(\(propName)) { slot, runtime in try \(aliased.encodeCall(of: value, into: "slot")) }"
       }
       return "  try object.setProperty(\(propName), encoding: \(value))"
     }
     let propName = propNameArgument(for: property, at: index, cached: cachesPropNames)
     return "  object.setProperty(\(propName), value: \(encode))"
   }
+  return (aliasLines, writeLines)
 }
 
 /// The name of the nested class that holds the property names (see `propNamesClass`).
@@ -748,10 +825,16 @@ private func analyzeInitializers(
     else {
       continue
     }
-    let parameters = initDecl.signature.parameterClause.parameters.map { parameter -> (label: String?, type: String) in
+    let rawParameters = initDecl.signature.parameterClause.parameters
+    guard !rawParameters.contains(where: { $0.ellipsis != nil }) else {
+      continue
+    }
+    let parameters = rawParameters.map { parameter -> (label: String?, type: String) in
       let label: String? =
         parameter.firstName.tokenKind == .wildcard ? nil : withoutBackticks(parameter.firstName.text)
-      return (label, canonicalTypeKey(parameter.type))
+      let specified = SpecifiedType(parameter.type)
+      let normalizedType = specified.unsupportedSpecifier == nil ? specified.type : parameter.type
+      return (label, canonicalTypeKey(normalizedType))
     }
     let isFailable = initDecl.optionalMark != nil
     let isThrowing = ThrowingKind(initDecl.signature.effectSpecifiers?.throwsClause) != .none

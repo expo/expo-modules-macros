@@ -4312,4 +4312,454 @@ struct RecordMacroTests {
       ]
     )
   }
+
+  @Test
+  func `Tuple, generic free-form, private member, _Type0, and backticked defaultJSValue shadowing are avoided`() {
+    assertExpansion(
+      """
+      @Record
+      struct Complex {
+        static let defaultJSValue = 1
+        private var Extra = ""
+        var _Type0: MyType
+        var Point: Point
+        var segment: (Point, Point)
+        var nested: ((Point, Point), Point)
+        var String: String
+        var freeForm: [[String: Any]]
+        var extra: Extra
+        var `default`: Int = defaultJSValue
+      }
+      """,
+      expandedSource: """
+        struct Complex {
+          static let defaultJSValue = 1
+          private var Extra = ""
+          var _Type0: MyType
+          var Point: Point
+          var segment: (Point, Point)
+          var nested: ((Point, Point), Point)
+          var String: String
+          var freeForm: [[String: Any]]
+          var extra: Extra
+          var `default`: Int = defaultJSValue
+
+          private func _assertTypesConformance() {
+            func _Type0(_: (some JavaScriptDecodable & JavaScriptEncodable).Type) {
+            }
+            _Type0(MyType.self)
+            func Point(_: (some JavaScriptDecodable & JavaScriptEncodable).Type) {
+            }
+            typealias _Type1 = Point
+            Point(_Type1.self)
+            func segment(_: (some JavaScriptDecodable & JavaScriptEncodable).Type) {
+            }
+            typealias _Type2 = Point
+            segment(_Type2.self)
+            func nested(_: (some JavaScriptDecodable & JavaScriptEncodable).Type) {
+            }
+            typealias _Type3 = Point
+            nested(_Type3.self)
+            func extra(_: (some JavaScriptDecodable & JavaScriptEncodable).Type) {
+            }
+            typealias _Type4 = Extra
+            extra(_Type4.self)
+          }
+
+          nonisolated public init() {
+            fatalError("\\(Self.self) has required properties and cannot be created with init(); create it from JavaScript or with its memberwise initializer")
+          }
+
+          nonisolated public init(_Type0: MyType, Point: Point, segment: (Point, Point), nested: ((Point, Point), Point), String: String, freeForm: [[String: Any]], extra: Extra, `default`: Int) {
+            self._Type0 = _Type0
+            self.Point = Point
+            self.segment = segment
+            self.nested = nested
+            self.String = String
+            self.freeForm = freeForm
+            self.extra = extra
+            self.`default` = `default`
+          }
+
+          @JavaScriptActor
+          public static func from(object: borrowing JavaScriptObject, appContext: AppContext) throws -> Self {
+            let runtime = try appContext.runtime
+            return try object.asValue().withUnownedValue(in: runtime) { unownedValue in
+              return try decode(unownedValue, in: runtime)
+            }
+          }
+
+          nonisolated public static func from(dictionary: [String: Any], appContext: AppContext) throws -> Self {
+            throw RecordDictionaryConversionException("\\(Self.self)")
+          }
+
+          nonisolated public func toDictionary(appContext: AppContext? = nil) -> [String: Any] {
+            var dictionary: [String: Any] = [:]
+            dictionary["_Type0"] = self._Type0
+            dictionary["Point"] = self.Point
+            dictionary["segment"] = self.segment
+            dictionary["nested"] = self.nested
+            dictionary["String"] = self.String
+            dictionary["freeForm"] = self.freeForm
+            dictionary["extra"] = self.extra
+            dictionary["default"] = self.`default`
+            return dictionary
+          }
+
+          @JavaScriptActor
+          public func toObject(appContext: AppContext) throws -> JavaScriptObject {
+            return try Self.encode(self, in: appContext.runtime).asObject()
+          }
+
+          nonisolated private final class _PropNames {
+            static let _key = JavaScriptRuntime.Cache.Key<_PropNames>()
+
+            let _name0: JavaScriptPropNameID
+            let _name1: JavaScriptPropNameID
+            let _name2: JavaScriptPropNameID
+            let _name3: JavaScriptPropNameID
+            let _name4: JavaScriptPropNameID
+            let _name5: JavaScriptPropNameID
+            let _name6: JavaScriptPropNameID
+            let _name7: JavaScriptPropNameID
+
+            init(_ runtime: borrowing JavaScriptRuntime) {
+              self._name0 = JavaScriptPropNameID(runtime, string: "_Type0")
+              self._name1 = JavaScriptPropNameID(runtime, string: "Point")
+              self._name2 = JavaScriptPropNameID(runtime, string: "segment")
+              self._name3 = JavaScriptPropNameID(runtime, string: "nested")
+              self._name4 = JavaScriptPropNameID(runtime, string: "String")
+              self._name5 = JavaScriptPropNameID(runtime, string: "freeForm")
+              self._name6 = JavaScriptPropNameID(runtime, string: "extra")
+              self._name7 = JavaScriptPropNameID(runtime, string: "default")
+            }
+          }
+
+          @JavaScriptActor
+          public static func decode(_ value: borrowing JavaScriptUnownedValue, in runtime: borrowing JavaScriptRuntime) throws -> Self {
+            let object = try value.asObject(in: runtime)
+            let _propNames = runtime.cached(_PropNames._key) {
+              return _PropNames(runtime)
+            }
+            let field0 = try object.withUnownedProperty(_propNames._name0) { _Type0JSValue in
+              guard !_Type0JSValue.isUndefined() else {
+                throw RecordPropertyRequiredException("_Type0")
+              }
+              return try MyType.decode(_Type0JSValue, in: runtime)
+            }
+            let field1 = try object.withUnownedProperty(_propNames._name1) { PointJSValue in
+              typealias _FieldType = Point
+              guard !PointJSValue.isUndefined() else {
+                throw RecordPropertyRequiredException("Point")
+              }
+              return try _FieldType.decode(PointJSValue, in: runtime)
+            }
+            let field2 = try object.withUnownedProperty(_propNames._name2) { segmentJSValue in
+              typealias _FieldType = Point
+              guard !segmentJSValue.isUndefined() else {
+                throw RecordPropertyRequiredException("segment")
+              }
+              return try JavaScriptValue.decodeTuple(segmentJSValue, as: _FieldType.self, _FieldType.self, in: runtime)
+            }
+            let field3 = try object.withUnownedProperty(_propNames._name3) { nestedJSValue in
+              typealias _FieldType = Point
+              guard !nestedJSValue.isUndefined() else {
+                throw RecordPropertyRequiredException("nested")
+              }
+              return try JavaScriptValue.decodeTuple(nestedJSValue, in: runtime, { value, runtime in
+                  return try JavaScriptValue.decodeTuple(value, as: _FieldType.self, _FieldType.self, in: runtime)
+                }, { value, runtime in
+                  return try _FieldType.decode(value, in: runtime)
+                })
+            }
+            let field4 = try object.withUnownedProperty(_propNames._name4) { StringJSValue in
+              typealias _FieldType = String
+              guard !StringJSValue.isUndefined() else {
+                throw RecordPropertyRequiredException("String")
+              }
+              return try _FieldType.decode(StringJSValue, in: runtime)
+            }
+            let field5 = try object.withUnownedProperty(_propNames._name5) { freeFormJSValue in
+              typealias _FieldType = [[String: Any]]
+              guard !freeFormJSValue.isUndefined() else {
+                throw RecordPropertyRequiredException("freeForm")
+              }
+              return try JavaScriptValue.decodeAny(freeFormJSValue.copied(in: runtime), as: _FieldType.self, in: runtime)
+            }
+            let field6 = try object.withUnownedProperty(_propNames._name6) { extraJSValue in
+              typealias _FieldType = Extra
+              guard !extraJSValue.isUndefined() else {
+                throw RecordPropertyRequiredException("extra")
+              }
+              return try _FieldType.decode(extraJSValue, in: runtime)
+            }
+            let field7 = try object.withUnownedProperty(_propNames._name7) { `defaultJSValue1` in
+              return `defaultJSValue1`.isUndefined() ? defaultJSValue : try Int.decode(`defaultJSValue1`, in: runtime)
+            }
+            return Self(_Type0: field0, Point: field1, segment: field2, nested: field3, String: field4, freeForm: field5, extra: field6, default: field7)
+          }
+
+          @JavaScriptActor
+          public static func encode(_ value: Complex, in runtime: borrowing JavaScriptRuntime) throws -> JavaScriptValue {
+            typealias _FieldType = Point
+            let object = runtime.createObject()
+            let _propNames = runtime.cached(_PropNames._key) {
+              return _PropNames(runtime)
+            }
+            try object.setProperty(_propNames._name0, encoding: value._Type0)
+            try object.setProperty(_propNames._name1, encoding: value.Point)
+            try object.setProperty(_propNames._name2) { slot, runtime in
+              try JavaScriptValue.encodeTuple(value.segment, into: slot, in: runtime)
+            }
+            try object.setProperty(_propNames._name3) { slot, runtime in
+              try JavaScriptValue.encodeTuple(value.nested, into: slot, in: runtime, { value, slot, runtime in
+                  try JavaScriptValue.encodeTuple(value, into: slot, in: runtime)
+                }, { value, slot, runtime in
+                  try _FieldType.encode(value, into: slot, in: runtime)
+                })
+            }
+            try object.setProperty(_propNames._name4, encoding: value.String)
+            object.setProperty(_propNames._name5, value: try JavaScriptValue.encodeAny(value.freeForm as Any, in: runtime))
+            try object.setProperty(_propNames._name6, encoding: value.extra)
+            try object.setProperty(_propNames._name7, encoding: value.`default`)
+            return object.takeValue()
+          }
+
+          @JavaScriptActor
+          public static func encode(
+            _ value: Complex,
+            into slot: borrowing JavaScriptValue.Slot,
+            in runtime: borrowing JavaScriptRuntime
+          ) throws {
+            typealias _FieldType = Point
+            let object = runtime.createObject()
+            let _propNames = runtime.cached(_PropNames._key) {
+              return _PropNames(runtime)
+            }
+            try object.setProperty(_propNames._name0, encoding: value._Type0)
+            try object.setProperty(_propNames._name1, encoding: value.Point)
+            try object.setProperty(_propNames._name2) { slot, runtime in
+              try JavaScriptValue.encodeTuple(value.segment, into: slot, in: runtime)
+            }
+            try object.setProperty(_propNames._name3) { slot, runtime in
+              try JavaScriptValue.encodeTuple(value.nested, into: slot, in: runtime, { value, slot, runtime in
+                  try JavaScriptValue.encodeTuple(value, into: slot, in: runtime)
+                }, { value, slot, runtime in
+                  try _FieldType.encode(value, into: slot, in: runtime)
+                })
+            }
+            try object.setProperty(_propNames._name4, encoding: value.String)
+            object.setProperty(_propNames._name5, value: try JavaScriptValue.encodeAny(value.freeForm as Any, in: runtime))
+            try object.setProperty(_propNames._name6, encoding: value.extra)
+            try object.setProperty(_propNames._name7, encoding: value.`default`)
+            slot.emplace(object)
+          }
+        }
+
+        extension Complex: nonisolated Record {
+        }
+        """
+    )
+  }
+
+  @Test
+  func `Ownership specifiers match author memberwise init while variadic and inout inits stay distinct`() {
+    assertExpansion(
+      """
+      @Record
+      struct BorrowingInit {
+        var name: String
+        init(name: borrowing String) { self.name = name }
+        init(name: String...) throws { self.name = name.joined() }
+      }
+      """,
+      expandedSource: """
+        struct BorrowingInit {
+          var name: String
+          init(name: borrowing String) { self.name = name }
+          init(name: String...) throws { self.name = name.joined() }
+
+          nonisolated public init() {
+            fatalError("\\(Self.self) has required properties and cannot be created with init(); create it from JavaScript or with its memberwise initializer")
+          }
+
+          @JavaScriptActor
+          public static func from(object: borrowing JavaScriptObject, appContext: AppContext) throws -> Self {
+            let runtime = try appContext.runtime
+            return try object.asValue().withUnownedValue(in: runtime) { unownedValue in
+              return try decode(unownedValue, in: runtime)
+            }
+          }
+
+          nonisolated public static func from(dictionary: [String: Any], appContext: AppContext) throws -> Self {
+            throw RecordDictionaryConversionException(String(describing: Self.self))
+          }
+
+          nonisolated public func toDictionary(appContext: AppContext? = nil) -> [String: Any] {
+            var dictionary: [String: Any] = [:]
+            dictionary["name"] = self.name
+            return dictionary
+          }
+
+          @JavaScriptActor
+          public func toObject(appContext: AppContext) throws -> JavaScriptObject {
+            return try Self.encode(self, in: appContext.runtime).asObject()
+          }
+
+          nonisolated private final class _PropNames {
+            static let _key = JavaScriptRuntime.Cache.Key<_PropNames>()
+
+            let _name0: JavaScriptPropNameID
+
+            init(_ runtime: borrowing JavaScriptRuntime) {
+              self._name0 = JavaScriptPropNameID(runtime, string: "name")
+            }
+          }
+
+          @JavaScriptActor
+          public static func decode(_ value: borrowing JavaScriptUnownedValue, in runtime: borrowing JavaScriptRuntime) throws -> Self {
+            let object = try value.asObject(in: runtime)
+            let _propNames = runtime.cached(_PropNames._key) {
+              return _PropNames(runtime)
+            }
+            let field0 = try object.withUnownedProperty(_propNames._name0) { nameJSValue in
+              guard !nameJSValue.isUndefined() else {
+                throw RecordPropertyRequiredException("name")
+              }
+              return try String.decode(nameJSValue, in: runtime)
+            }
+            return Self(name: field0)
+          }
+
+          @JavaScriptActor
+          public static func encode(_ value: BorrowingInit, in runtime: borrowing JavaScriptRuntime) throws -> JavaScriptValue {
+            let object = runtime.createObject()
+            let _propNames = runtime.cached(_PropNames._key) {
+              return _PropNames(runtime)
+            }
+            try object.setProperty(_propNames._name0, encoding: value.name)
+            return object.takeValue()
+          }
+
+          @JavaScriptActor
+          public static func encode(
+            _ value: BorrowingInit,
+            into slot: borrowing JavaScriptValue.Slot,
+            in runtime: borrowing JavaScriptRuntime
+          ) throws {
+            let object = runtime.createObject()
+            let _propNames = runtime.cached(_PropNames._key) {
+              return _PropNames(runtime)
+            }
+            try object.setProperty(_propNames._name0, encoding: value.name)
+            slot.emplace(object)
+          }
+        }
+
+        extension BorrowingInit: nonisolated Record {
+        }
+        """
+    )
+
+    assertExpansion(
+      """
+      @Record
+      struct VariadicAndInoutOverloads {
+        var name: String
+        init(name: String...) { self.name = name.joined() }
+        init(name: inout String) { self.name = name }
+      }
+      """,
+      expandedSource: """
+        struct VariadicAndInoutOverloads {
+          var name: String
+          init(name: String...) { self.name = name.joined() }
+          init(name: inout String) { self.name = name }
+
+          nonisolated public init() {
+            fatalError("\\(Self.self) has required properties and cannot be created with init(); create it from JavaScript or with its memberwise initializer")
+          }
+
+          nonisolated public init(name: String) {
+            self.name = name
+          }
+
+          @JavaScriptActor
+          public static func from(object: borrowing JavaScriptObject, appContext: AppContext) throws -> Self {
+            let runtime = try appContext.runtime
+            return try object.asValue().withUnownedValue(in: runtime) { unownedValue in
+              return try decode(unownedValue, in: runtime)
+            }
+          }
+
+          nonisolated public static func from(dictionary: [String: Any], appContext: AppContext) throws -> Self {
+            throw RecordDictionaryConversionException(String(describing: Self.self))
+          }
+
+          nonisolated public func toDictionary(appContext: AppContext? = nil) -> [String: Any] {
+            var dictionary: [String: Any] = [:]
+            dictionary["name"] = self.name
+            return dictionary
+          }
+
+          @JavaScriptActor
+          public func toObject(appContext: AppContext) throws -> JavaScriptObject {
+            return try Self.encode(self, in: appContext.runtime).asObject()
+          }
+
+          nonisolated private final class _PropNames {
+            static let _key = JavaScriptRuntime.Cache.Key<_PropNames>()
+
+            let _name0: JavaScriptPropNameID
+
+            init(_ runtime: borrowing JavaScriptRuntime) {
+              self._name0 = JavaScriptPropNameID(runtime, string: "name")
+            }
+          }
+
+          @JavaScriptActor
+          public static func decode(_ value: borrowing JavaScriptUnownedValue, in runtime: borrowing JavaScriptRuntime) throws -> Self {
+            let object = try value.asObject(in: runtime)
+            let _propNames = runtime.cached(_PropNames._key) {
+              return _PropNames(runtime)
+            }
+            let field0 = try object.withUnownedProperty(_propNames._name0) { nameJSValue in
+              guard !nameJSValue.isUndefined() else {
+                throw RecordPropertyRequiredException("name")
+              }
+              return try String.decode(nameJSValue, in: runtime)
+            }
+            return Self(name: field0)
+          }
+
+          @JavaScriptActor
+          public static func encode(_ value: VariadicAndInoutOverloads, in runtime: borrowing JavaScriptRuntime) throws -> JavaScriptValue {
+            let object = runtime.createObject()
+            let _propNames = runtime.cached(_PropNames._key) {
+              return _PropNames(runtime)
+            }
+            try object.setProperty(_propNames._name0, encoding: value.name)
+            return object.takeValue()
+          }
+
+          @JavaScriptActor
+          public static func encode(
+            _ value: VariadicAndInoutOverloads,
+            into slot: borrowing JavaScriptValue.Slot,
+            in runtime: borrowing JavaScriptRuntime
+          ) throws {
+            let object = runtime.createObject()
+            let _propNames = runtime.cached(_PropNames._key) {
+              return _PropNames(runtime)
+            }
+            try object.setProperty(_propNames._name0, encoding: value.name)
+            slot.emplace(object)
+          }
+        }
+
+        extension VariadicAndInoutOverloads: nonisolated Record {
+        }
+        """
+    )
+  }
 }

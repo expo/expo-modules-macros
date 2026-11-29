@@ -1091,16 +1091,53 @@ internal func isExcludedByModifier(
   return false
 }
 
-/// `base`, or `base` with the lowest number after it that gives a name not in `names`.
+/// `base`, or `base` with the lowest number after it that gives a bare name not in `names`.
+/// Backticks on `base` are preserved, with any numeric suffix placed inside them.
 internal func unusedName(_ base: String, in names: Set<String>) -> String {
-  if !names.contains(base) {
+  let bare = withoutBackticks(base)
+  let isEscaped = bare != base
+  if !names.contains(bare) {
     return base
   }
   var number = 1
-  while names.contains("\(base)\(number)") {
+  while names.contains("\(bare)\(number)") {
     number += 1
   }
-  return "\(base)\(number)"
+  return isEscaped ? "`\(bare)\(number)`" : "\(bare)\(number)"
+}
+
+/// Bare identifier names of all non-type value, function, and enum-case members declared in
+/// `declaration` (including `private`, `static`, computed, and `#if`-wrapped members). Used to
+/// detect identifiers that shadow global or module types in expression position inside synthesized
+/// methods.
+internal func declaredValueAndFunctionMemberNames(in declaration: some DeclGroupSyntax) -> Set<String> {
+  var names: Set<String> = []
+  for member in flattenedMembers(declaration.memberBlock.members) {
+    if let varDecl = member.decl.as(VariableDeclSyntax.self) {
+      for binding in varDecl.bindings {
+        collectPatternIdentifierNames(in: binding.pattern, into: &names)
+      }
+    } else if let funcDecl = member.decl.as(FunctionDeclSyntax.self) {
+      names.insert(withoutBackticks(funcDecl.name.text))
+    } else if let caseDecl = member.decl.as(EnumCaseDeclSyntax.self) {
+      for element in caseDecl.elements {
+        names.insert(withoutBackticks(element.name.text))
+      }
+    }
+  }
+  return names
+}
+
+private func collectPatternIdentifierNames(in pattern: PatternSyntax, into names: inout Set<String>) {
+  if let ident = pattern.as(IdentifierPatternSyntax.self) {
+    names.insert(withoutBackticks(ident.identifier.text))
+  } else if let tuple = pattern.as(TuplePatternSyntax.self) {
+    for element in tuple.elements {
+      collectPatternIdentifierNames(in: element.pattern, into: &names)
+    }
+  } else if let binding = pattern.as(ValueBindingPatternSyntax.self) {
+    collectPatternIdentifierNames(in: binding.pattern, into: &names)
+  }
 }
 
 /// Bare identifier names appearing in `expression` (with backticks stripped), used to avoid

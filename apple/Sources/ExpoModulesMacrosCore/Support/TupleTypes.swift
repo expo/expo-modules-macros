@@ -135,6 +135,45 @@ internal enum TupleConversion {
     }
   }
 
+  /// Whether a `TupleConversion` is being rendered for decoding or encoding, determining which
+  /// `.conforming` leaf types appear in expression position (where member names can shadow types).
+  enum Usage {
+    case decode
+    case encode
+  }
+
+  /// Rewrites `.conforming` leaf types that appear in expression position for `usage` and reference
+  /// any identifier in `shadowingNames`, replacing each with the alias returned by `aliasFor`.
+  func aliasingShadowedTypes(
+    in shadowingNames: Set<String>,
+    usage: Usage,
+    aliasFor: (String) -> String
+  ) -> TupleConversion {
+    switch self {
+    case .conforming(let type):
+      guard !typeIdentifierTokens(in: [type]).isDisjoint(with: shadowingNames) else {
+        return self
+      }
+      return .conforming(type: aliasFor(type))
+    case .tuple(let elements, let labels):
+      // In `encodeCall`, a tuple whose elements all conform passes only the value (with an optional
+      // type-position `as` coercion) and emits no expression-position references to element types.
+      if usage == .encode && conformingElementTypes(elements) != nil {
+        return self
+      }
+      return .tuple(
+        elements: elements.map { $0.aliasingShadowedTypes(in: shadowingNames, usage: usage, aliasFor: aliasFor) },
+        labels: labels
+      )
+    case .optional(let wrapped):
+      return .optional(wrapped: wrapped.aliasingShadowedTypes(in: shadowingNames, usage: usage, aliasFor: aliasFor))
+    case .array(let element):
+      return .array(element: element.aliasingShadowedTypes(in: shadowingNames, usage: usage, aliasFor: aliasFor))
+    case .dictionary(let value):
+      return .dictionary(value: value.aliasingShadowedTypes(in: shadowingNames, usage: usage, aliasFor: aliasFor))
+    }
+  }
+
   /// The type spelled in expression position, with tuple labels kept for nested tuples.
   private var spelledType: String {
     switch self {

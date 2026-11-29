@@ -2438,4 +2438,372 @@ struct UnionMacroTests {
         """
     )
   }
+
+  @Test
+  func `Tuple payloads, non-case members, and _Payload0 collisions alias shadowed types`() {
+    assertExpansion(
+      """
+      @Union
+      enum Shape {
+        private static let Extra = 0
+        case _Payload0(Int)
+        case Point(Point)
+        case segment((Point, Point))
+        case nested(((Point, Point), Point))
+        case extra(Extra)
+      }
+      """,
+      expandedSource: """
+        enum Shape {
+          private static let Extra = 0
+          case _Payload0(Int)
+          case Point(Point)
+          case segment((Point, Point))
+          case nested(((Point, Point), Point))
+          case extra(Extra)
+
+          private func _assertTypesConformance() {
+            func Point(_: (some JavaScriptDecodable & JavaScriptEncodable).Type) {
+            }
+            typealias _Type0 = Point
+            Point(_Type0.self)
+            func segment(_: (some JavaScriptDecodable & JavaScriptEncodable).Type) {
+            }
+            typealias _Type1 = Point
+            segment(_Type1.self)
+            func nested(_: (some JavaScriptDecodable & JavaScriptEncodable).Type) {
+            }
+            typealias _Type2 = Point
+            nested(_Type2.self)
+            func extra(_: (some JavaScriptDecodable & JavaScriptEncodable).Type) {
+            }
+            typealias _Type3 = Extra
+            extra(_Type3.self)
+          }
+
+          nonisolated public static var decodableKinds: JavaScriptValueKinds {
+            typealias _Payload1 = Point
+            typealias _Payload2 = Extra
+            return [Int.decodableKinds, _Payload1.decodableKinds, JavaScriptValueKinds.object, JavaScriptValueKinds.object, _Payload2.decodableKinds]
+          }
+
+          @JavaScriptActor
+          public static func decode(_ value: borrowing JavaScriptUnownedValue, in runtime: borrowing JavaScriptRuntime) throws -> Self {
+            typealias _Payload1 = Point
+            typealias _Payload2 = Extra
+            let kind = JavaScriptValueKinds(of: value)
+            if Int.decodableKinds.contains(kind) {
+              do {
+                let payload = try Int.decode(value, in: runtime)
+                return ._Payload0(payload)
+              } catch {
+              }
+            }
+            if _Payload1.decodableKinds.contains(kind) {
+              do {
+                let payload = try _Payload1.decode(value, in: runtime)
+                return .Point(payload)
+              } catch {
+              }
+            }
+            if JavaScriptValueKinds.object.contains(kind) {
+              do {
+                let payload = try JavaScriptValue.decodeTuple(value, as: _Payload1.self, _Payload1.self, in: runtime)
+                return .segment(payload)
+              } catch {
+              }
+            }
+            if JavaScriptValueKinds.object.contains(kind) {
+              do {
+                let payload = try JavaScriptValue.decodeTuple(value, in: runtime, { value, runtime in
+                    return try JavaScriptValue.decodeTuple(value, as: _Payload1.self, _Payload1.self, in: runtime)
+                  }, { value, runtime in
+                    return try _Payload1.decode(value, in: runtime)
+                  })
+                return .nested(payload)
+              } catch {
+              }
+            }
+            if _Payload2.decodableKinds.contains(kind) {
+              do {
+                let payload = try _Payload2.decode(value, in: runtime)
+                return .extra(payload)
+              } catch {
+              }
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "Shape", received: value.copied(in: runtime).kind.rawValue, expected: ["Int", "Point", "(Point, Point)", "((Point, Point), Point)", "Extra"]))
+          }
+
+          @JavaScriptActor
+          public static func encode(_ value: Self, in runtime: borrowing JavaScriptRuntime) throws -> JavaScriptValue {
+            typealias _Payload1 = Point
+            typealias _Payload2 = Extra
+            switch value {
+            case ._Payload0(let payload):
+              return try Int.encode(payload, in: runtime)
+            case .Point(let payload):
+              return try _Payload1.encode(payload, in: runtime)
+            case .segment(let payload):
+              return try JavaScriptValue.encoding(in: runtime) { slot in
+                try JavaScriptValue.encodeTuple(payload, into: slot, in: runtime)
+              }
+            case .nested(let payload):
+              return try JavaScriptValue.encoding(in: runtime) { slot in
+                try JavaScriptValue.encodeTuple(payload, into: slot, in: runtime, { value, slot, runtime in
+                    try JavaScriptValue.encodeTuple(value, into: slot, in: runtime)
+                  }, { value, slot, runtime in
+                    try _Payload1.encode(value, into: slot, in: runtime)
+                  })
+              }
+            case .extra(let payload):
+              return try _Payload2.encode(payload, in: runtime)
+            }
+          }
+
+          @JavaScriptActor
+          public static func encode(
+            _ value: Self,
+            into slot: borrowing JavaScriptValue.Slot,
+            in runtime: borrowing JavaScriptRuntime
+          ) throws {
+            typealias _Payload1 = Point
+            typealias _Payload2 = Extra
+            switch value {
+            case ._Payload0(let payload):
+              try Int.encode(payload, into: slot, in: runtime)
+            case .Point(let payload):
+              try _Payload1.encode(payload, into: slot, in: runtime)
+            case .segment(let payload):
+              try JavaScriptValue.encodeTuple(payload, into: slot, in: runtime)
+            case .nested(let payload):
+              try JavaScriptValue.encodeTuple(payload, into: slot, in: runtime, { value, slot, runtime in
+                  try JavaScriptValue.encodeTuple(value, into: slot, in: runtime)
+                }, { value, slot, runtime in
+                  try _Payload1.encode(value, into: slot, in: runtime)
+                })
+            case .extra(let payload):
+              try _Payload2.encode(payload, into: slot, in: runtime)
+            }
+          }
+
+          nonisolated public func `as`(_ type: Int.Type) throws -> Int {
+            if case ._Payload0(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "Shape", received: _payloadTypeName, expected: ["Int"]))
+          }
+
+          nonisolated public func `as`(_ type: Point.Type) throws -> Point {
+            if case .Point(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "Shape", received: _payloadTypeName, expected: ["Point"]))
+          }
+
+          nonisolated public func `as`(_ type: (Point, Point).Type) throws -> (Point, Point) {
+            if case .segment(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "Shape", received: _payloadTypeName, expected: ["(Point, Point)"]))
+          }
+
+          nonisolated public func `as`(_ type: ((Point, Point), Point).Type) throws -> ((Point, Point), Point) {
+            if case .nested(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "Shape", received: _payloadTypeName, expected: ["((Point, Point), Point)"]))
+          }
+
+          nonisolated public func `as`(_ type: Extra.Type) throws -> Extra {
+            if case .extra(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "Shape", received: _payloadTypeName, expected: ["Extra"]))
+          }
+
+          nonisolated private var _payloadTypeName: String {
+            switch self {
+            case ._Payload0:
+              return "Int"
+            case .Point:
+              return "Point"
+            case .segment:
+              return "(Point, Point)"
+            case .nested:
+              return "((Point, Point), Point)"
+            case .extra:
+              return "Extra"
+            }
+          }
+        }
+
+        extension Shape: nonisolated JavaScriptDecodable, nonisolated JavaScriptEncodable {
+        }
+        """
+    )
+  }
+
+  @Test
+  func `Double-optional after single-optional and backticked Double before Int32 warn`() {
+    assertExpansion(
+      """
+      @Union
+      enum Redundant {
+        case single(String?)
+        case nested(String??)
+        case num(`Double`)
+        case small(Int32)
+      }
+      """,
+      expandedSource: """
+        enum Redundant {
+          case single(String?)
+          case nested(String??)
+          case num(`Double`)
+          case small(Int32)
+
+          private func _assertTypesConformance() {
+            func num(_: (some JavaScriptDecodable & JavaScriptEncodable).Type) {
+            }
+            num(`Double`.self)
+            func small(_: (some JavaScriptDecodable & JavaScriptEncodable).Type) {
+            }
+            small(Int32.self)
+          }
+
+          nonisolated public static var decodableKinds: JavaScriptValueKinds {
+            return [String?.decodableKinds, String??.decodableKinds, `Double`.decodableKinds, Int32.decodableKinds]
+          }
+
+          @JavaScriptActor
+          public static func decode(_ value: borrowing JavaScriptUnownedValue, in runtime: borrowing JavaScriptRuntime) throws -> Self {
+            let kind = JavaScriptValueKinds(of: value)
+            if String?.decodableKinds.contains(kind) {
+              do {
+                let payload = try String?.decode(value, in: runtime)
+                return .single(payload)
+              } catch {
+              }
+            }
+            if String??.decodableKinds.contains(kind) {
+              do {
+                let payload = try String??.decode(value, in: runtime)
+                return .nested(payload)
+              } catch {
+              }
+            }
+            if `Double`.decodableKinds.contains(kind) {
+              do {
+                let payload = try `Double`.decode(value, in: runtime)
+                return .num(payload)
+              } catch {
+              }
+            }
+            if Int32.decodableKinds.contains(kind) {
+              do {
+                let payload = try Int32.decode(value, in: runtime)
+                return .small(payload)
+              } catch {
+              }
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "Redundant", received: value.copied(in: runtime).kind.rawValue, expected: ["String?", "String??", "`Double`", "Int32"]))
+          }
+
+          @JavaScriptActor
+          public static func encode(_ value: Self, in runtime: borrowing JavaScriptRuntime) throws -> JavaScriptValue {
+            switch value {
+            case .single(let payload):
+              return try String?.encode(payload, in: runtime)
+            case .nested(let payload):
+              return try String??.encode(payload, in: runtime)
+            case .num(let payload):
+              return try `Double`.encode(payload, in: runtime)
+            case .small(let payload):
+              return try Int32.encode(payload, in: runtime)
+            }
+          }
+
+          @JavaScriptActor
+          public static func encode(
+            _ value: Self,
+            into slot: borrowing JavaScriptValue.Slot,
+            in runtime: borrowing JavaScriptRuntime
+          ) throws {
+            switch value {
+            case .single(let payload):
+              try String?.encode(payload, into: slot, in: runtime)
+            case .nested(let payload):
+              try String??.encode(payload, into: slot, in: runtime)
+            case .num(let payload):
+              try `Double`.encode(payload, into: slot, in: runtime)
+            case .small(let payload):
+              try Int32.encode(payload, into: slot, in: runtime)
+            }
+          }
+
+          nonisolated public func `as`(_ type: String?.Type) throws -> String? {
+            if case .single(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "Redundant", received: _payloadTypeName, expected: ["String?"]))
+          }
+
+          nonisolated public func `as`(_ type: String??.Type) throws -> String?? {
+            if case .nested(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "Redundant", received: _payloadTypeName, expected: ["String??"]))
+          }
+
+          nonisolated public func `as`(_ type: `Double`.Type) throws -> `Double` {
+            if case .num(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "Redundant", received: _payloadTypeName, expected: ["`Double`"]))
+          }
+
+          nonisolated public func `as`(_ type: Int32.Type) throws -> Int32 {
+            if case .small(let payload) = self {
+              return payload
+            }
+            throw Exceptions.UnionCaseMismatch((unionName: "Redundant", received: _payloadTypeName, expected: ["Int32"]))
+          }
+
+          nonisolated private var _payloadTypeName: String {
+            switch self {
+            case .single:
+              return "String?"
+            case .nested:
+              return "String??"
+            case .num:
+              return "`Double`"
+            case .small:
+              return "Int32"
+            }
+          }
+        }
+
+        extension Redundant: nonisolated JavaScriptDecodable, nonisolated JavaScriptEncodable {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "@Union case 'nested' is never decoded: case 'single' is tried first, and 'String?' already decodes every value that 'String??' can decode. Move case 'nested' before case 'single'",
+          line: 4,
+          column: 8,
+          severity: .warning,
+          notes: [NoteSpec(message: "case 'single' is declared here", line: 3, column: 8)]
+        ),
+        DiagnosticSpec(
+          message:
+            "@Union case 'small' is never decoded: case 'num' is tried first, and 'Double' decodes every JavaScript number, and 'Int32' decodes only numbers. Move case 'small' before case 'num'",
+          line: 6,
+          column: 8,
+          severity: .warning,
+          notes: [NoteSpec(message: "case 'num' is declared here", line: 5, column: 8)]
+        ),
+      ]
+    )
+  }
 }

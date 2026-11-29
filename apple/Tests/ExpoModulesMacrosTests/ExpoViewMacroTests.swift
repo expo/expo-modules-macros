@@ -1157,4 +1157,42 @@ struct ExpoViewMacroTests {
       ]
     )
   }
+
+  @Test
+  func `Labeled wildcard didUpdateProps fix-it rewrites to unlabeled wildcard without duplicating underscore`() {
+    assertExpansion(
+      """
+      @ExpoView<CardProps>
+      class CardView: ExpoNativeView {
+        func didUpdateProps(diff _: CardProps) {}
+      }
+      """,
+      expandedSource: """
+        class CardView: ExpoNativeView {
+          func didUpdateProps(diff _: CardProps) {}
+
+          public typealias Props = CardProps
+        }
+
+        extension CardView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "'didUpdateProps' never runs, because it doesn't match the method that core calls: 'func didUpdateProps(_ diff: CardProps.Diff)', which isn't 'async', doesn't throw and returns nothing. Change the method to match it",
+          line: 3,
+          column: 8,
+          severity: .warning,
+          fixIts: [FixItSpec(message: "Change the parameter to '_: CardProps.Diff'")]
+        )
+      ],
+      fixedSource: """
+        @ExpoView<CardProps>
+        class CardView: ExpoNativeView {
+          func didUpdateProps(_: CardProps.Diff) {}
+        }
+        """
+    )
+  }
 }

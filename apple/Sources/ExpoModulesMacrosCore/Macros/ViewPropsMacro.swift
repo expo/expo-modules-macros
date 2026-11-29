@@ -229,9 +229,9 @@ private let maxValueProps = 64
 /// The error for an optional event prop, attached to the declared type and carrying a fix-it that
 /// unwraps it. Events are registered once at view creation from a static name list, so there is no
 /// shape that could express "sometimes emitted".
-private func optionalEventDiagnostic(for type: TypeSyntax, name: String) -> Diagnostic {
+private func optionalEventDiagnostic(for type: TypeSyntax, name: String, offerFixIt: Bool = true) -> Diagnostic {
   var fixIts: [FixIt] = []
-  if let unwrapped = unwrappedOptionalType(type) {
+  if offerFixIt, let unwrapped = unwrappedOptionalType(type) {
     fixIts.append(
       FixIt(
         message: ViewPropsFixItMessage("Make '\(name)' non-optional", id: "viewprops-unwrap-event"),
@@ -321,7 +321,8 @@ private func letPropDiagnostic(
 /// the return type and carrying a fix-it that changes it to `Void`. Core dispatches the event to
 /// JavaScript, which can't return a value to the caller, and the generated `init()` couldn't give the
 /// event an empty closure.
-private func eventReturnTypeDiagnostic(for returnType: TypeSyntax, name: String) -> Diagnostic {
+private func eventReturnTypeDiagnostic(for returnType: TypeSyntax, name: String, offerFixIt: Bool = true) -> Diagnostic
+{
   let message = ViewPropsDiagnosticMessage(
     "Event prop '\(withoutBackticks(name))' must return Void, because an event is sent to JavaScript, which can't return a value. Change the return type '\(returnType.trimmedDescription)' to 'Void'",
     id: "viewprops-event-return-type"
@@ -333,7 +334,7 @@ private func eventReturnTypeDiagnostic(for returnType: TypeSyntax, name: String)
     message: ViewPropsFixItMessage("Change the return type to 'Void'", id: "viewprops-event-return-void"),
     changes: [.replace(oldNode: Syntax(returnType), newNode: Syntax(void))]
   )
-  return Diagnostic(node: returnType, message: message, fixIts: [fixIt])
+  return Diagnostic(node: returnType, message: message, fixIts: offerFixIt ? [fixIt] : [])
 }
 
 /// The error for an event prop whose function type takes more than one parameter, attached to the
@@ -359,11 +360,12 @@ private func eventParameterDiagnostic(
   in functionType: FunctionTypeSyntax,
   binding: PatternBindingSyntax,
   name: String,
-  structDeclaresInitializer: Bool
+  structDeclaresInitializer: Bool,
+  offerTypeFixIt: Bool = true
 ) -> Diagnostic? {
   let eventName = withoutBackticks(name)
   let initialValue = binding.initializer?.value
-  let offersFixIt = !structDeclaresInitializer && (initialValue.map(isEmptyClosure) ?? true)
+  let offersFixIt = offerTypeFixIt && !structDeclaresInitializer && (initialValue.map(isEmptyClosure) ?? true)
 
   if let attributed = parameter.type.as(AttributedTypeSyntax.self),
     attributed.specifiers.contains(where: { $0.trimmedDescription == "inout" })
@@ -535,7 +537,8 @@ private func isEmptyClosure(_ expression: ExprSyntax) -> Bool {
 private func missingDefaultDiagnostic(
   for pattern: IdentifierPatternSyntax,
   name: String,
-  type: TypeSyntax?
+  type: TypeSyntax?,
+  offerFixIt: Bool = true
 ) -> Diagnostic {
   if let type, let sugared = optionalSugar(for: type) {
     let fixIt = FixIt(
@@ -549,7 +552,7 @@ private func missingDefaultDiagnostic(
       "View prop '\(withoutBackticks(name))' needs an initial value, which is its default when React removes the prop. A type written as '\(type.trimmedDescription)' gets no implicit nil, so write it as '\(sugared.trimmedDescription)'",
       id: "viewprops-missing-default"
     )
-    return Diagnostic(node: pattern, message: message, fixIts: [fixIt])
+    return Diagnostic(node: pattern, message: message, fixIts: offerFixIt ? [fixIt] : [])
   }
   let message = ViewPropsDiagnosticMessage(
     "View prop '\(withoutBackticks(name))' needs an initial value, which is its default when React removes the prop. Give it one, or make its type optional with '?', which defaults to nil",
@@ -977,6 +980,7 @@ private func validatedViewProps(
       // bindings such as `var width, height: Double?`). When it's omitted, recover the type from a
       // literal default (`var title = ""`). Anything a syntactic macro can't resolve still needs an
       // annotation, since the decode surface names the type.
+      let ownsTypeAnnotation = binding.typeAnnotation != nil
       let declaredType = resolvedTypeAnnotation(of: binding, in: varDecl)?.type
       let resolvedType =
         declaredType?.trimmedDescription
@@ -996,7 +1000,7 @@ private func validatedViewProps(
       // dynamic, but events are registered once at view creation from a static name list, so there
       // is no shape that could express "sometimes emitted".
       if let declaredType, isOptionalType(declaredType), underlyingFunctionType(of: declaredType) != nil {
-        propDiagnostics.append(optionalEventDiagnostic(for: declaredType, name: name))
+        propDiagnostics.append(optionalEventDiagnostic(for: declaredType, name: name, offerFixIt: ownsTypeAnnotation))
         continue
       }
 
@@ -1033,7 +1037,13 @@ private func validatedViewProps(
       if let eventFunctionType {
         // An event is dispatched to JavaScript, which can't hand a value back to the caller.
         if !returnsVoid(eventFunctionType) {
-          propDiagnostics.append(eventReturnTypeDiagnostic(for: eventFunctionType.returnClause.type, name: name))
+          propDiagnostics.append(
+            eventReturnTypeDiagnostic(
+              for: eventFunctionType.returnClause.type,
+              name: name,
+              offerFixIt: ownsTypeAnnotation
+            )
+          )
         }
         // JavaScript gets one payload object for an event, so the closure that `_bindEvents(to:)`
         // assigns can pass on at most one parameter.
@@ -1045,7 +1055,8 @@ private func validatedViewProps(
             in: eventFunctionType,
             binding: binding,
             name: name,
-            structDeclaresInitializer: declaresUsableInitializer || declaresOtherInitializer
+            structDeclaresInitializer: declaresUsableInitializer || declaresOtherInitializer,
+            offerTypeFixIt: ownsTypeAnnotation
           )
         {
           propDiagnostics.append(diagnostic)
@@ -1098,7 +1109,9 @@ private func validatedViewProps(
       // A removed prop is reset to its value in a fresh `Self()`, so every value prop needs a
       // default: its initial value, or the `nil` that Swift gives an optional `var` without one.
       if needsInitialValue && !(declaredType.map(hasImplicitNilDefault) ?? false) {
-        propDiagnostics.append(missingDefaultDiagnostic(for: ident, name: name, type: declaredType))
+        propDiagnostics.append(
+          missingDefaultDiagnostic(for: ident, name: name, type: declaredType, offerFixIt: ownsTypeAnnotation)
+        )
       }
       valueProps.append(prop)
     }
@@ -1328,7 +1341,7 @@ private func extendingPropNameEnum(valueProps: [ViewProp], baseType: String) -> 
   } else {
     let ownWireNames = valueProps.map { swiftStringLiteral($0.wireName) }.joined(separator: ", ")
     baseCases =
-      "\(baseType).PropName.allCases.map(PropName.base).filter { !Set([\(ownWireNames)]).contains($0.rawValue) }"
+      "\(baseType).PropName.allCases.map(PropName.base).filter { ![\(ownWireNames)].contains($0.rawValue) }"
   }
   let allCases =
     valueProps.isEmpty
@@ -1466,7 +1479,7 @@ private func eventNamesConstant(eventProps: [ViewEvent], baseType: String?) -> D
     names =
       eventProps.isEmpty
       ? "\(baseType)._eventNames"
-      : "\(ownNames) + \(baseType)._eventNames.filter { !Set(\(ownNames)).contains($0) }"
+      : "\(ownNames) + \(baseType)._eventNames.filter { !\(ownNames).contains($0) }"
   } else {
     names = ownNames
   }

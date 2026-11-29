@@ -205,6 +205,16 @@ func checkExtendingProps() throws -> [String] {
     ["onTap", "onValueChange"],
     "ShadowingEventProps events deduplicated"
   )
+  expect(
+    propNames(of: SetShadowingValueProps.self),
+    ["Set", "title", "count", "ratio"],
+    "SetShadowingValueProps names"
+  )
+  expect(
+    propNames(of: SetShadowingEventProps.self),
+    ["Set", "onTap", "onValueChange"],
+    "SetShadowingEventProps events"
+  )
   return failures
 }
 
@@ -414,6 +424,44 @@ func checkRecords() throws -> [String] {
     in: runtime
   )
   expect(separateRecord.name, "ok", "SeparateExtensionRecord.name roundTrip")
+
+  let baseOpt = OptionalDefaultsRecord(limit: 3, tag: "t", retries: 1)
+  let shadowedComplex = try roundTrip(
+    ShadowedComplexRecord(
+      OptionalDefaultsRecord: baseOpt,
+      segment: (baseOpt, baseOpt),
+      nested: ((baseOpt, baseOpt), baseOpt),
+      String: "s",
+      freeFormNested: [["k": 1.0]],
+      extra: .text("hi"),
+      default: 7
+    ),
+    in: runtime
+  )
+  expect(shadowedComplex.String, "s", "ShadowedComplexRecord.String roundTrip")
+  expect(shadowedComplex.nested.1.limit, 3, "ShadowedComplexRecord.nested roundTrip")
+  expect(shadowedComplex.`default`, 7, "ShadowedComplexRecord.default roundTrip")
+
+  let shadowedComplexOmittedDefault = try decodeValue(
+    ShadowedComplexRecord.self,
+    from: .object(
+      JSObjectStorage([
+        "OptionalDefaultsRecord": .object(JSObjectStorage([:])),
+        "segment": .array([.object(JSObjectStorage([:])), .object(JSObjectStorage([:]))]),
+        "nested": .array([
+          .array([.object(JSObjectStorage([:])), .object(JSObjectStorage([:]))]), .object(JSObjectStorage([:])),
+        ]),
+        "String": .string("s"),
+        "freeFormNested": .array([.object(JSObjectStorage(["k": .number(1)]))]),
+        "extra": .string("hi"),
+      ])
+    ),
+    in: runtime
+  )
+  expect(shadowedComplexOmittedDefault.`default`, 7, "ShadowedComplexRecord.default omitted uses defaultJSValue")
+
+  let ownershipRecord = try roundTrip(OwnershipInitRecord(name: "borrowed"), in: runtime)
+  expect(ownershipRecord.name, "borrowed", "OwnershipInitRecord.name roundTrip")
   return failures
 }
 
@@ -493,6 +541,17 @@ func checkUnions() throws -> [String] {
   expect(try jsonItems[1].as(Double.self), 2, "JSONValue recursive array[1]")
   let jsonNestedObject = try jsonItems[2].as([String: JSONValue].self)
   expect(try jsonNestedObject["ok"]?.as(Bool.self), true, "JSONValue recursive nested object")
+
+  let optItem = OptionalDefaultsRecord(limit: 5, tag: "u", retries: 2)
+  let shadowedNestedUnion = try roundTrip(
+    ShadowedTupleUnion.nested(((optItem, optItem), optItem)),
+    in: runtime
+  )
+  if case .nested(let tuple) = shadowedNestedUnion {
+    expect(tuple.1.limit, 5, "ShadowedTupleUnion.nested roundTrip")
+  } else {
+    failures.append("ShadowedTupleUnion.nested decoded unexpected case")
+  }
   return failures
 }
 

@@ -51,6 +51,7 @@ public struct UnionMacro: MemberMacro, ExtensionMacro {
   ) throws -> [DeclSyntax] {
     let union = try validatedUnion(of: declaration, in: context.lexicalContext)
     diagnoseUnreachableCases(of: declaration, in: context)
+    let shadowingNames = declaredValueAndFunctionMemberNames(in: declaration)
 
     var members: [DeclSyntax] = []
 
@@ -60,14 +61,18 @@ public struct UnionMacro: MemberMacro, ExtensionMacro {
     // reports the clear "requires that '…' conform to …" error ahead of the noisier "no member
     // 'decode'"/"'encode'" errors from the conversion code below.
     let assertions = union.cases.map { ConformanceAssertion(name: $0.name, types: [$0.payloadType]) }
-    if let assertionMember = typeConformanceAssertions(for: assertions, constraint: javaScriptCodableProtocolName) {
+    if let assertionMember = typeConformanceAssertions(
+      for: assertions,
+      constraint: javaScriptCodableProtocolName,
+      shadowingNames: shadowingNames
+    ) {
       members.append(assertionMember)
     }
 
-    members.append(decodableKindsProperty(union: union))
-    members.append(decodeMethod(union: union))
-    members.append(encodeMethod(union: union))
-    members.append(encodeIntoSlotMethod(union: union))
+    members.append(decodableKindsProperty(union: union, shadowingNames: shadowingNames))
+    members.append(decodeMethod(union: union, shadowingNames: shadowingNames))
+    members.append(encodeMethod(union: union, shadowingNames: shadowingNames))
+    members.append(encodeIntoSlotMethod(union: union, shadowingNames: shadowingNames))
     members.append(contentsOf: accessorMethods(union: union))
     members.append(payloadTypeNameProperty(union: union))
     return members
@@ -351,7 +356,7 @@ private func diagnoseUnreachableCases(of declaration: some DeclGroupSyntax, in c
   var catchAllCase: (name: TokenSyntax, type: String)?
   var anyNumberCase: (name: TokenSyntax, type: String)?
   var optionalAnyNumberCase: (name: TokenSyntax, type: String)?
-  var optionalByBaseType: [String: (name: TokenSyntax, type: String, depth: Int)] = [:]
+  var optionalByBaseType: [String: (name: TokenSyntax, type: String)] = [:]
 
   for member in declaration.memberBlock.members {
     guard let caseDecl = member.decl.as(EnumCaseDeclSyntax.self) else {
@@ -378,8 +383,8 @@ private func diagnoseUnreachableCases(of declaration: some DeclGroupSyntax, in c
         earlier = optionalAnyNumberCase
         reason =
           "'\(optionalAnyNumberCase.type)' decodes every JavaScript number, null, and undefined, and '\(writtenType)' decodes only those"
-      } else if let earlierOptional = optionalByBaseType[canonicalInner], optionalDepth < earlierOptional.depth {
-        earlier = (earlierOptional.name, earlierOptional.type)
+      } else if let earlierOptional = optionalByBaseType[canonicalInner] {
+        earlier = earlierOptional
         reason = "'\(earlierOptional.type)' already decodes every value that '\(writtenType)' can decode"
       } else {
         earlier = nil
@@ -421,14 +426,8 @@ private func diagnoseUnreachableCases(of declaration: some DeclGroupSyntax, in c
           optionalAnyNumberCase = (element.name, writtenType)
         }
       }
-      if optionalDepth > 0 {
-        if let existing = optionalByBaseType[canonicalInner] {
-          if optionalDepth > existing.depth {
-            optionalByBaseType[canonicalInner] = (element.name, writtenType, optionalDepth)
-          }
-        } else {
-          optionalByBaseType[canonicalInner] = (element.name, writtenType, optionalDepth)
-        }
+      if optionalDepth > 0 && optionalByBaseType[canonicalInner] == nil {
+        optionalByBaseType[canonicalInner] = (element.name, writtenType)
       }
     }
   }
@@ -446,13 +445,19 @@ private func peelOptionalLayers(of type: TypeSyntax) -> (TypeSyntax, Int) {
   return (current, depth)
 }
 
-/// The name of a payload type without enclosing parentheses or standard module qualifiers, such as
-/// `Swift.Double` or `(Double)`.
+/// The name of a payload type without enclosing parentheses, escaping backticks, or standard module
+/// qualifiers, such as `Swift.Double`, `` `Double` ``, or `(Double)`.
 private func unqualifiedPayloadTypeName(_ type: TypeSyntax) -> String {
   let inner = withoutParentheses(type)
+  if let identifier = inner.as(IdentifierTypeSyntax.self), identifier.genericArgumentClause == nil {
+    return withoutBackticks(identifier.name.text)
+  }
   let modules = ["Swift", "CoreGraphics", "CoreFoundation", "Foundation", "ExpoModulesCore", "ExpoModulesJSI"]
   if let memberType = inner.as(MemberTypeSyntax.self),
-    modules.contains(memberType.baseType.trimmedDescription)
+    memberType.genericArgumentClause == nil,
+    let base = memberType.baseType.as(IdentifierTypeSyntax.self),
+    base.genericArgumentClause == nil,
+    modules.contains(withoutBackticks(base.name.text))
   {
     return withoutBackticks(memberType.name.text)
   }
@@ -475,15 +480,11 @@ private func unqualifiedPayloadTypeName(_ type: TypeSyntax) -> String {
 /// the JS kind of the value received, and every payload type the union accepts.
 /// `JavaScriptUnownedValue` has no `kind`, so the error reads it from an owning copy; the copy is made
 /// only on this failure path.
-private func decodeMethod(union: UnionType) -> DeclSyntax {
-  let caseNames = Set(union.cases.map { withoutBackticks($0.name) })
-  var aliasLines: [String] = []
+private func decodeMethod(union: UnionType, shadowingNames: Set<String>) -> DeclSyntax {
+  var aliases = PayloadAliasScope(shadowingNames: shadowingNames)
   var lines: [String] = ["  let kind = JavaScriptValueKinds(of: value)"]
-  for (index, unionCase) in union.cases.enumerated() {
-    let (conversion, aliasLine) = resolvedPayloadConversion(unionCase, at: index, caseNames: caseNames)
-    if let aliasLine {
-      aliasLines.append("  \(aliasLine)")
-    }
+  for unionCase in union.cases {
+    let conversion = aliases.conversion(for: unionCase, usage: .decode)
     lines.append("  if \(conversion.decodableKindsExpression).contains(kind) {")
     lines.append("    do {")
     lines.append("      let payload = try \(conversion.decodeExpression(of: "value"))")
@@ -496,7 +497,7 @@ private func decodeMethod(union: UnionType) -> DeclSyntax {
   let mismatch =
     "(unionName: \(unionName), received: value.copied(in: runtime).kind.rawValue, expected: [\(expected)])"
   lines.append("  throw Exceptions.UnionCaseMismatch(\(mismatch))")
-  let body = (aliasLines + lines).joined(separator: "\n")
+  let body = (aliases.aliasLines + lines).joined(separator: "\n")
   return """
     @JavaScriptActor
     public static func decode(_ value: borrowing JavaScriptUnownedValue, in runtime: borrowing JavaScriptRuntime) throws -> Self {
@@ -509,18 +510,18 @@ private func decodeMethod(union: UnionType) -> DeclSyntax {
 /// in an optional, is skipped as precisely as its payloads are. For a recursive payload that mentions
 /// the union itself (such as `[Node]` or `Node?`), emits only the non-recursive container kinds so
 /// evaluating `decodableKinds` never recurses into itself.
-private func decodableKindsProperty(union: UnionType) -> DeclSyntax {
-  let caseNames = Set(union.cases.map { withoutBackticks($0.name) })
-  var aliasLines: [String] = []
+private func decodableKindsProperty(union: UnionType, shadowingNames: Set<String>) -> DeclSyntax {
+  var aliases = PayloadAliasScope(shadowingNames: shadowingNames)
   var kinds: [String] = []
   var seenRecursiveKinds: Set<String> = []
-  for (index, unionCase) in union.cases.enumerated() {
+  for unionCase in union.cases {
     if !mentionsUnionType(unionCase.payloadTypeSyntax, unionNames: union.selfNames) {
-      let (conversion, aliasLine) = resolvedPayloadConversion(unionCase, at: index, caseNames: caseNames)
-      if let aliasLine {
-        aliasLines.append("  \(aliasLine)")
+      if let tuple = tupleConversion(of: unionCase.payloadTypeSyntax) {
+        kinds.append(tuple.decodableKindsExpression)
+      } else {
+        let conversion = aliases.conversion(for: unionCase, usage: .decode)
+        kinds.append(conversion.decodableKindsExpression)
       }
-      kinds.append(conversion.decodableKindsExpression)
     } else if let tuple = tupleConversion(of: unionCase.payloadTypeSyntax) {
       kinds.append(tuple.decodableKindsExpression)
     } else {
@@ -541,7 +542,7 @@ private func decodableKindsProperty(union: UnionType) -> DeclSyntax {
   } else {
     expression = "[\(kinds.joined(separator: ", "))]"
   }
-  let body = (aliasLines + ["  return \(expression)"]).joined(separator: "\n")
+  let body = (aliases.aliasLines + ["  return \(expression)"]).joined(separator: "\n")
   return """
     nonisolated public static var decodableKinds: JavaScriptValueKinds {
     \(raw: body)
@@ -663,20 +664,16 @@ private func qualifiedTypePath(of member: MemberTypeSyntax) -> String? {
 /// `encode(_:in:)`: a `switch` over the cases, each encoding its payload through the payload type's
 /// own `encode`. Exhaustive by construction, so a case added later without re-expansion can't slip
 /// through silently.
-private func encodeMethod(union: UnionType) -> DeclSyntax {
-  let caseNames = Set(union.cases.map { withoutBackticks($0.name) })
-  var aliasLines: [String] = []
+private func encodeMethod(union: UnionType, shadowingNames: Set<String>) -> DeclSyntax {
+  var aliases = PayloadAliasScope(shadowingNames: shadowingNames)
   var lines: [String] = ["  switch value {"]
-  for (index, unionCase) in union.cases.enumerated() {
-    let (conversion, aliasLine) = resolvedPayloadConversion(unionCase, at: index, caseNames: caseNames)
-    if let aliasLine {
-      aliasLines.append("  \(aliasLine)")
-    }
+  for unionCase in union.cases {
+    let conversion = aliases.conversion(for: unionCase, usage: .encode)
     lines.append("  case \(unionCase.pattern):")
     lines.append("    return try \(conversion.encodeExpression(of: "payload"))")
   }
   lines.append("  }")
-  let body = (aliasLines + lines).joined(separator: "\n")
+  let body = (aliases.aliasLines + lines).joined(separator: "\n")
   return """
     @JavaScriptActor
     public static func encode(_ value: Self, in runtime: borrowing JavaScriptRuntime) throws -> JavaScriptValue {
@@ -689,25 +686,16 @@ private func encodeMethod(union: UnionType) -> DeclSyntax {
 /// slot through the payload type's own `encode(_:into:in:)`. A payload that is a number, a boolean or a
 /// string is then constructed in the slot (an array element, an argument or a result), with no
 /// `JavaScriptValue` in between.
-private func encodeIntoSlotMethod(union: UnionType) -> DeclSyntax {
-  let caseNames = Set(union.cases.map { withoutBackticks($0.name) })
-  var aliasLines: [String] = []
+private func encodeIntoSlotMethod(union: UnionType, shadowingNames: Set<String>) -> DeclSyntax {
+  var aliases = PayloadAliasScope(shadowingNames: shadowingNames)
   var lines: [String] = ["  switch value {"]
-  for (index, unionCase) in union.cases.enumerated() {
+  for unionCase in union.cases {
+    let conversion = aliases.conversion(for: unionCase, usage: .encode)
     lines.append("  case \(unionCase.pattern):")
-    if let tuple = tupleConversion(of: unionCase.payloadType) {
-      // A payload that holds a tuple has no `encode(_:into:in:)`, so the tuple methods encode it into the slot.
-      lines.append("    try \(tuple.encodeCall(of: "payload", into: "slot"))")
-    } else if !typeIdentifierTokens(in: [unionCase.payloadType]).isDisjoint(with: caseNames) {
-      let alias = "_Payload\(index)"
-      aliasLines.append("  typealias \(alias) = \(expressionType(unionCase.payloadType))")
-      lines.append("    try \(alias).encode(payload, into: slot, in: runtime)")
-    } else {
-      lines.append("    try \(expressionType(unionCase.payloadType)).encode(payload, into: slot, in: runtime)")
-    }
+    lines.append("    try \(conversion.encodeCall(of: "payload", into: "slot"))")
   }
   lines.append("  }")
-  let body = (aliasLines + lines).joined(separator: "\n")
+  let body = (aliases.aliasLines + lines).joined(separator: "\n")
   return """
     @JavaScriptActor
     public static func encode(
@@ -826,21 +814,39 @@ private struct UnionFixItMessage: FixItMessage {
   }
 }
 
-/// How a case's payload converts: through the tuple methods when it holds a tuple (see
-/// `TupleConversion`), and through its own `decode` / `encode` otherwise. When the payload type
-/// mentions a case name of the union (e.g. `case URL(URL)`), returns a local `typealias` so the
-/// expression-position lookup resolves the type rather than the enum case.
-private func resolvedPayloadConversion(
-  _ unionCase: UnionCase,
-  at index: Int,
-  caseNames: Set<String>
-) -> (TupleConversion, String?) {
-  if let tuple = tupleConversion(of: unionCase.payloadType) {
-    return (tuple, nil)
+/// Allocates deduplicated local `typealias _Payload<n> = <Type>` declarations for expression-position
+/// payload type references (including `.conforming` leaves inside tuples) that would otherwise be
+/// shadowed by non-type members or cases declared on the union.
+private struct PayloadAliasScope {
+  let shadowingNames: Set<String>
+  var reservedNames: Set<String>
+  var aliasesByType: [String: String] = [:]
+  var aliasLines: [String] = []
+  var nextIndex = 0
+
+  init(shadowingNames: Set<String>) {
+    self.shadowingNames = shadowingNames
+    self.reservedNames = shadowingNames
   }
-  if !typeIdentifierTokens(in: [unionCase.payloadType]).isDisjoint(with: caseNames) {
-    let alias = "_Payload\(index)"
-    return (.conforming(type: alias), "typealias \(alias) = \(expressionType(unionCase.payloadType))")
+
+  mutating func alias(for type: String) -> String {
+    let spelled = expressionType(type)
+    if let existing = aliasesByType[spelled] {
+      return existing
+    }
+    while reservedNames.contains("_Payload\(nextIndex)") {
+      nextIndex += 1
+    }
+    let name = "_Payload\(nextIndex)"
+    nextIndex += 1
+    reservedNames.insert(name)
+    aliasesByType[spelled] = name
+    aliasLines.append("  typealias \(name) = \(spelled)")
+    return name
   }
-  return (.conforming(type: unionCase.payloadType), nil)
+
+  mutating func conversion(for unionCase: UnionCase, usage: TupleConversion.Usage) -> TupleConversion {
+    let base = tupleConversion(of: unionCase.payloadType) ?? .conforming(type: unionCase.payloadType)
+    return base.aliasingShadowedTypes(in: shadowingNames, usage: usage) { self.alias(for: $0) }
+  }
 }

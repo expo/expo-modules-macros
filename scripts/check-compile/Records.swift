@@ -88,3 +88,37 @@ public struct SeparateExtensionRecord: Sendable {
 }
 
 extension SeparateExtensionRecord: nonisolated Record {}
+
+// Exercises tuple, nested-tuple, generic free-form, private-member, `_Type0`, and backticked
+// `defaultJSValue` shadowing in `@Record`.
+@Record
+nonisolated public struct ShadowedComplexRecord {
+  nonisolated public static let defaultJSValue = 7
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  private var _Type0 = 0
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  private var PayloadUnion = 0
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  public var OptionalDefaultsRecord: OptionalDefaultsRecord
+  public var segment: (OptionalDefaultsRecord, OptionalDefaultsRecord)
+  public var nested: ((OptionalDefaultsRecord, OptionalDefaultsRecord), OptionalDefaultsRecord)
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  public var String: String
+  public var freeFormNested: [[String: Any]]
+  public var extra: PayloadUnion
+  public var `default`: Int = defaultJSValue
+}
+
+// Exercises ownership-specifier matching (`borrowing`) and distinct variadic overload skipping.
+@Record
+public struct OwnershipInitRecord {
+  public var name: String
+
+  nonisolated public init(name: borrowing String) {
+    self.name = copy name
+  }
+
+  nonisolated public init(name: String...) throws {
+    self.name = name.joined(separator: ",")
+  }
+}

@@ -5836,7 +5836,7 @@ struct ViewPropsMacroTests {
             case base(ExpoUIProps.PropName)
 
             public static let allCases: [PropName] = [.label, .value] + ExpoUIProps.PropName.allCases.map(PropName.base).filter {
-              !Set(["label", "value"]).contains($0.rawValue)
+              !["label", "value"].contains($0.rawValue)
             }
 
             public init?(rawValue: String) {
@@ -5883,7 +5883,7 @@ struct ViewPropsMacroTests {
           }
 
           nonisolated public static let _eventNames: [String] = ["onValueChange"] + ExpoUIProps._eventNames.filter {
-            !Set(["onValueChange"]).contains($0)
+            !["onValueChange"].contains($0)
           }
 
           public typealias Diff = PropsDiff<Self>
@@ -6005,7 +6005,7 @@ struct ViewPropsMacroTests {
           }
 
           nonisolated public static let _eventNames: [String] = ["onSelect"] + Outer.CommonProps._eventNames.filter {
-            !Set(["onSelect"]).contains($0)
+            !["onSelect"].contains($0)
           }
 
           public typealias Diff = PropsDiff<Self>
@@ -6392,6 +6392,95 @@ struct ViewPropsMacroTests {
           column: 20
         )
       ]
+    )
+  }
+
+  @Test
+  func `Shared trailing type annotations emit type-rewriting fix-its only on the binding owning the annotation`() {
+    assertExpansion(
+      """
+      @ViewProps
+      struct SharedOptionalProps {
+        var a, b: Optional<Int>
+      }
+      """,
+      expandedSource: """
+        struct SharedOptionalProps {
+          var a, b: Optional<Int>
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "View prop 'a' needs an initial value, which is its default when React removes the prop. A type written as 'Optional<Int>' gets no implicit nil, so write it as 'Int?'",
+          line: 3,
+          column: 7
+        ),
+        DiagnosticSpec(
+          message:
+            "View prop 'b' needs an initial value, which is its default when React removes the prop. A type written as 'Optional<Int>' gets no implicit nil, so write it as 'Int?'",
+          line: 3,
+          column: 10,
+          fixIts: [FixItSpec(message: "Write the type as 'Int?'")]
+        ),
+      ],
+      fixedSource: """
+        @ViewProps
+        struct SharedOptionalProps {
+          var a, b: Int?
+        }
+        """
+    )
+
+    assertExpansion(
+      """
+      @ViewProps
+      struct SharedEventProps {
+        var onA, onB: (() -> Void)?
+        var onC, onD: (Void) -> Void = { _ in }
+      }
+      """,
+      expandedSource: """
+        struct SharedEventProps {
+          var onA, onB: (() -> Void)?
+          var onC, onD: (Void) -> Void = { _ in }
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "Event props cannot be optional: 'onA' is registered once at view creation, so its presence can't vary. Drop the '?'",
+          line: 3,
+          column: 17
+        ),
+        DiagnosticSpec(
+          message:
+            "Event props cannot be optional: 'onB' is registered once at view creation, so its presence can't vary. Drop the '?'",
+          line: 3,
+          column: 17,
+          fixIts: [FixItSpec(message: "Make 'onB' non-optional")]
+        ),
+        DiagnosticSpec(
+          message:
+            "Event prop 'onC' takes a 'Void' parameter, but an event without a payload takes no parameter. Remove the parameter",
+          line: 4,
+          column: 18
+        ),
+        DiagnosticSpec(
+          message:
+            "Event prop 'onD' takes a 'Void' parameter, but an event without a payload takes no parameter. Remove the parameter",
+          line: 4,
+          column: 18,
+          fixIts: [FixItSpec(message: "Remove the parameter")]
+        ),
+      ],
+      fixedSource: """
+        @ViewProps
+        struct SharedEventProps {
+          var onA, onB: () -> Void
+          var onC, onD: () -> Void = {}
+        }
+        """
     )
   }
 }

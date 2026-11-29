@@ -194,3 +194,17 @@ nonisolated public struct ShadowingValueProps {
 nonisolated public struct ShadowingEventProps {
   public var onTap: () -> Void
 }
+
+// Extending props whose own value prop or event is named `Set`, ensuring `PropName.allCases` and
+// `_eventNames` don't collide with `Swift.Set`.
+@ViewProps(extending: PublicProps.self)
+nonisolated public struct SetShadowingValueProps {
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  public var Set = "value"
+}
+
+@ViewProps(extending: EventsOnlyProps.self)
+nonisolated public struct SetShadowingEventProps {
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  public var Set: () -> Void
+}
