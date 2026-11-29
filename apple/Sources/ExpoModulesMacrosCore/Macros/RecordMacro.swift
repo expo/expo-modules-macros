@@ -653,14 +653,10 @@ private func javaScriptCodableWitnesses(
     + writeResult.writeLines
   let encodeLines = objectLines + ["  return object.takeValue()"]
   let encodeIntoSlotLines = objectLines + ["  slot.emplace(object)"]
-  let runtimeParamDecl =
-    decodeNames.runtime == "runtime"
-    ? "in runtime: borrowing JavaScriptRuntime"
-    : "in \(decodeNames.runtime): borrowing JavaScriptRuntime"
   return [
     """
     @JavaScriptActor
-    public static func decode(_ \(raw: decodeNames.value): borrowing JavaScriptUnownedValue, \(raw: runtimeParamDecl)) throws -> Self {
+    public static func decode(_ \(raw: decodeNames.value): borrowing JavaScriptUnownedValue, in \(raw: decodeNames.runtime): borrowing JavaScriptRuntime) throws -> Self {
     \(raw: decodeBody)
     }
     """,
