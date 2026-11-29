@@ -1,3 +1,10 @@
+private enum Subcommand: String {
+  case scanPackages = "scan-packages"
+  case scanExports = "scan-exports"
+  case expand
+  case fix
+}
+
 /// The parsed result of `ScannerCLI.parse(arguments:)`.
 enum CLIAction: Equatable {
   case help
@@ -81,8 +88,8 @@ public enum ScannerCLI {
     }
 
     let deprecatedAlias = rawSubcommand == "scan-modules"
-    let subcommand = deprecatedAlias ? "scan-packages" : rawSubcommand
-    guard ["scan-packages", "scan-exports", "expand", "fix"].contains(subcommand) else {
+    guard let subcommand = Subcommand(rawValue: deprecatedAlias ? Subcommand.scanPackages.rawValue : rawSubcommand)
+    else {
       return .failure(CLIUsageError(message: "unknown subcommand '\(rawSubcommand)'"))
     }
 
@@ -136,18 +143,18 @@ public enum ScannerCLI {
     }
 
     // The scans print JSON in any case and have no symbols to filter.
-    if subcommand != "expand" && subcommand != "fix" && !expandOptions.symbols.isEmpty {
+    if subcommand != .expand && subcommand != .fix && !expandOptions.symbols.isEmpty {
       return .failure(CLIUsageError(message: "--symbol is an option of expand and fix"))
     }
-    if subcommand != "expand" && (expandOptions.json || expandOptions.diagnosticsOnly) {
+    if subcommand != .expand && (expandOptions.json || expandOptions.diagnosticsOnly) {
       return .failure(CLIUsageError(message: "--json and --diagnostics-only are options of expand"))
     }
-    if subcommand != "fix" && (dryRun || onlyErrors) {
+    if subcommand != .fix && (dryRun || onlyErrors) {
       return .failure(CLIUsageError(message: "--dry-run and --only-errors are options of fix"))
     }
 
     switch subcommand {
-    case "scan-packages":
+    case .scanPackages:
       // scan-packages is platform-agnostic: each reported module carries the platforms that include
       // it, and the consumer filters. An option selecting one platform would silently drop data.
       guard platform == nil else {
@@ -163,7 +170,7 @@ public enum ScannerCLI {
       }
       return .success(.scanPackages(paths: paths, defines: defines, deprecatedAlias: deprecatedAlias))
 
-    case "scan-exports":
+    case .scanExports:
       // The exports surface visitor doesn't evaluate `#if` blocks yet, so accepting the options
       // here would silently do nothing.
       guard platform == nil, defines.isEmpty else {
@@ -174,7 +181,7 @@ public enum ScannerCLI {
       }
       return .success(.scanExports(paths: paths))
 
-    case "expand":
+    case .expand:
       guard platform == nil, defines.isEmpty else {
         return .failure(CLIUsageError(message: "expand does not support --platform or --define"))
       }
@@ -184,7 +191,7 @@ public enum ScannerCLI {
       expandOptions.paths = paths
       return .success(.expand(expandOptions))
 
-    case "fix":
+    case .fix:
       guard platform == nil, defines.isEmpty else {
         return .failure(CLIUsageError(message: "fix does not support --platform or --define"))
       }
@@ -194,9 +201,6 @@ public enum ScannerCLI {
       return .success(
         .fix(FixOptions(paths: paths, symbols: expandOptions.symbols, dryRun: dryRun, onlyErrors: onlyErrors))
       )
-
-    default:
-      return .failure(CLIUsageError(message: "unknown subcommand '\(rawSubcommand)'"))
     }
   }
 }
