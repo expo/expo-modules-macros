@@ -174,3 +174,23 @@ nonisolated public struct EventKindsProps {
   public var _events: (Int) -> Void
   public var `default`: () -> Void
 }
+
+// Separate-extension `AnyViewProps` conformance and multi-binding shared trailing type annotations.
+@ViewProps
+nonisolated public struct SeparateExtensionProps {
+  public var width, height: Double?
+}
+
+extension SeparateExtensionProps: nonisolated AnyViewProps {}
+
+// Extending props that shadow a base value prop (`title`) and a base event (`onTap`), verifying
+// deduplication across `PropName.allCases`, `allProps`, and `_eventNames`.
+@ViewProps(extending: PublicProps.self)
+nonisolated public struct ShadowingValueProps {
+  public var title = "child"
+}
+
+@ViewProps(extending: EventsOnlyProps.self)
+nonisolated public struct ShadowingEventProps {
+  public var onTap: () -> Void
+}

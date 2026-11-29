@@ -28,25 +28,25 @@ internal enum TupleConversion {
   /// `JavaScriptUnownedValue`). A tuple whose elements all conform passes the element types; any other
   /// tuple and every container pass closures, which take the value and the runtime as parameters that
   /// shadow the outer ones, so a closure captures nothing.
-  func decodeExpression(of valueExpression: String) -> String {
+  func decodeExpression(of valueExpression: String, in runtime: String = "runtime") -> String {
     switch self {
     case .conforming(let type):
-      return "\(expressionType(type)).decode(\(valueExpression), in: runtime)"
+      return "\(expressionType(type)).decode(\(valueExpression), in: \(runtime))"
     case .tuple(let elements, let labels):
       if let types = conformingElementTypes(elements) {
         let metatypes = types.map { "\(expressionType($0)).self" }.joined(separator: ", ")
-        let arguments = [valueExpression] + labelsArgument(labels) + ["as: \(metatypes)", "in: runtime"]
+        let arguments = [valueExpression] + labelsArgument(labels) + ["as: \(metatypes)", "in: \(runtime)"]
         return "JavaScriptValue.decodeTuple(\(arguments.joined(separator: ", ")))"
       }
       let closures = elements.map { elementClosure(returning: $0.decodeExpression(of: "value")) }
-      let arguments = [valueExpression] + labelsArgument(labels) + ["in: runtime"] + closures
+      let arguments = [valueExpression] + labelsArgument(labels) + ["in: \(runtime)"] + closures
       return "JavaScriptValue.decodeTuple(\(arguments.joined(separator: ", ")))"
     case .optional(let wrapped):
-      return containerDecode("decodeOptional", label: "wrapped", inner: wrapped, of: valueExpression)
+      return containerDecode("decodeOptional", label: "wrapped", inner: wrapped, of: valueExpression, in: runtime)
     case .array(let element):
-      return containerDecode("decodeArray", label: "element", inner: element, of: valueExpression)
+      return containerDecode("decodeArray", label: "element", inner: element, of: valueExpression, in: runtime)
     case .dictionary(let value):
-      return containerDecode("decodeDictionary", label: "value", inner: value, of: valueExpression)
+      return containerDecode("decodeDictionary", label: "value", inner: value, of: valueExpression, in: runtime)
     }
   }
 
@@ -167,10 +167,11 @@ internal enum TupleConversion {
     _ method: String,
     label: String,
     inner: TupleConversion,
-    of valueExpression: String
+    of valueExpression: String,
+    in runtime: String
   ) -> String {
     return
-      "JavaScriptValue.\(method)(\(valueExpression), in: runtime, \(label): \(elementClosure(returning: inner.decodeExpression(of: "value"))))"
+      "JavaScriptValue.\(method)(\(valueExpression), in: \(runtime), \(label): \(elementClosure(returning: inner.decodeExpression(of: "value"))))"
   }
 
   private func containerEncode(

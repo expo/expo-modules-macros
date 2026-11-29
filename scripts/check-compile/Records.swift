@@ -54,3 +54,37 @@ nonisolated public final class ClassRecord {
   public var title: String
   public var range: (start: Int, end: Int) = (start: 0, end: 10)
 }
+
+// Default expressions referencing names that `decode` normally binds (`value`, `object`, `runtime`,
+// `field0`), plus `private(set)` and multi-binding shared trailing type annotations.
+@Record
+public struct ShadowingDefaultsRecord: Sendable {
+  public nonisolated static let value = 10
+  public nonisolated static let object = "obj"
+  public nonisolated static let runtime = "rt"
+  public nonisolated static let field0 = 99
+
+  public private(set) var a: Int = value
+  public var b: String = object
+  public var c: String = runtime
+  public var d: Int = field0
+  public var x, y: Int?
+}
+
+// Separate-extension `Record` conformance, overloaded `init(name: Int)`, and type-name shadowing in
+// `_assertTypesConformance()`.
+@Record
+public struct SeparateExtensionRecord: Sendable {
+  public typealias Defaults = OptionalDefaultsRecord
+
+  public var name: String
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  public var OptionalDefaultsRecord: OptionalDefaultsRecord
+
+  nonisolated public init(name: Int) {
+    self.name = String(name)
+    self.OptionalDefaultsRecord = Defaults()
+  }
+}
+
+extension SeparateExtensionRecord: nonisolated Record {}

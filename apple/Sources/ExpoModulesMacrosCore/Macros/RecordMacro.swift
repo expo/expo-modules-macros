@@ -118,7 +118,9 @@ public struct RecordMacro: MemberMacro, ExtensionMacro {
     guard (try? validatedRecord(of: declaration)) != nil else {
       return []
     }
-    if inheritsProtocol(named: "Record", in: declaration) {
+    guard protocols.contains(where: { baseIdentifier(of: $0) == "Record" }),
+      !inheritsProtocol(named: "Record", in: declaration)
+    else {
       return []
     }
 
@@ -163,12 +165,17 @@ private func validatedRecord(of declaration: some DeclGroupSyntax) throws -> Val
   let properties = try recordProperties(of: declaration)
 
   // The user may hand-write any of the initializers the macro would otherwise synthesize. Emitting
-  // a duplicate is a hard "invalid redeclaration" error, so skip anything already declared and let
-  // the author's version stand: the factories only need an `init(<properties>)` and `Record` only
-  // needs an `init()`, regardless of who wrote them.
-  let existingInitLabels = initializerParameterLabels(of: declaration)
-  let synthesizesDefaultInit = !existingInitLabels.contains([])
-  let synthesizesMemberwiseInit = !existingInitLabels.contains(properties.map { $0.key })
+  // a duplicate is a hard "invalid redeclaration" error, so skip anything already declared with a
+  // matching synchronous, non-failable, non-throwing signature (matching both parameter labels and
+  // normalized parameter types, so overloads with different parameter types or `async` stay free to
+  // coexist). A failable or throwing initializer matching `init()` or the memberwise signature can't
+  // satisfy `Record` or be called by `decode` and is diagnosed directly.
+  let existingInits = analyzeInitializers(of: declaration, properties: properties)
+  if !existingInits.diagnostics.isEmpty {
+    throw DiagnosticsError(diagnostics: existingInits.diagnostics)
+  }
+  let synthesizesDefaultInit = !existingInits.hasUsableDefaultInit
+  let synthesizesMemberwiseInit = !existingInits.hasUsableMemberwiseInit
   let synthesizesNonTrappingDefaultInit =
     synthesizesDefaultInit && !properties.isEmpty && !properties.contains(where: { $0.isRequired })
   if synthesizesMemberwiseInit || synthesizesNonTrappingDefaultInit {
@@ -195,10 +202,10 @@ private struct RecordProperty {
   /// The property's declared type, verbatim (e.g. `String`, `Int`, `String?`). Used to build the
   /// memberwise-init parameter and as the receiver of the per-property `decode`/`encode` conversions.
   let type: String
-  /// The default-value expression verbatim (`0`, `""`, `[]`), or `nil` when the property has none.
-  /// Inlined into the memberwise init and the factories' omitted-property branch so the synthesized
-  /// code never needs a throwaway `Self()` to recover defaults.
-  let defaultValue: String?
+  /// The canonicalized type key for matching author-declared memberwise initializers.
+  let canonicalType: String
+  /// The default-value expression syntax, or `nil` when the property has none.
+  let defaultValueExpr: ExprSyntax?
   /// True when the property's type is optional (`T?` / `T!` / `Optional<T>`).
   let isOptional: Bool
   /// True when Swift gives this stored property an implicit `nil` default (only `var` with `T?` or
@@ -206,6 +213,13 @@ private struct RecordProperty {
   let hasImplicitNilDefault: Bool
   /// How the property converts when its type mentions `Any`, or `nil` for every other type.
   let freeForm: FreeFormConversion?
+
+  /// The default-value expression verbatim (`0`, `""`, `[]`), or `nil` when the property has none.
+  /// Inlined into the factories' omitted-property branch so the synthesized code never needs a
+  /// throwaway `Self()` to recover defaults.
+  var defaultValue: String? {
+    return defaultValueExpr?.trimmedDescription
+  }
 
   /// True when the property declares a default value (`var x: T = …`).
   var hasDefault: Bool {
@@ -236,7 +250,8 @@ private func recordProperties(
   // than emit broken code, all at once, so a `@Field` without a fix-it doesn't hide the fix-its of
   // the others.
   let fieldDiagnostics = declaration.memberBlock.members.compactMap { member -> Diagnostic? in
-    guard let varDecl = member.decl.as(VariableDeclSyntax.self), !isExcludedByModifier(varDecl.modifiers),
+    guard let varDecl = member.decl.as(VariableDeclSyntax.self),
+      !isExcludedByModifier(varDecl.modifiers, excludePrivateSet: false),
       let fieldAttribute = varDecl.attributes.firstAttribute(named: "Field")
     else {
       return nil
@@ -253,7 +268,7 @@ private func recordProperties(
     guard let varDecl = member.decl.as(VariableDeclSyntax.self) else {
       continue
     }
-    if isExcludedByModifier(varDecl.modifiers) {
+    if isExcludedByModifier(varDecl.modifiers, excludePrivateSet: false) {
       continue
     }
     let isVar = varDecl.bindingSpecifier.tokenKind == .keyword(.var)
@@ -264,26 +279,41 @@ private func recordProperties(
         continue
       }
       guard let ident = binding.pattern.as(IdentifierPatternSyntax.self) else {
+        if binding.pattern.is(TuplePatternSyntax.self) {
+          throw MacroExpansionErrorMessage(
+            "@Record does not support tuple-destructuring properties. Declare each property separately"
+          )
+        }
         continue
       }
       // The memberwise init sets every property, and a `let` with a default value can't be set again.
       if varDecl.bindingSpecifier.tokenKind == .keyword(.let), binding.initializer != nil {
         throw DiagnosticsError(diagnostics: [letWithDefaultDiagnostic(for: varDecl, name: ident.identifier.text)])
       }
-      // Prefer the explicit annotation. When it's omitted, recover the type from a literal default
-      // (Swift's own default-literal type) — covers the common `var name = "foo"` case. Anything
-      // whose type a syntactic macro can't determine (calls, collections, member access) still needs
-      // an annotation.
+      // Prefer the explicit annotation (including one shared across comma-separated uninitialized
+      // bindings such as `var a, b: Int`). When it's omitted, recover the type from a literal
+      // default (Swift's own default-literal type), covering the common `var name = "foo"` case.
+      let annotatedType = resolvedTypeAnnotation(of: binding, in: varDecl)?.type
       let inferredType =
-        binding.typeAnnotation?.type.trimmedDescription
+        annotatedType?.trimmedDescription
         ?? binding.initializer.flatMap { inferredLiteralType(of: $0.value) }
       guard let type = inferredType else {
         throw MacroExpansionErrorMessage(
           "@Record properties must declare an explicit type: '\(ident.identifier.text)' has none"
         )
       }
-      // A literal-inferred type never mentions `Any` or a closure, so only an explicit annotation can.
-      let annotatedType = binding.typeAnnotation?.type
+      // `()` / `Void` has no value to convert and can't appear in decode/encode expression position.
+      if let annotatedType, isVoidTypeSyntax(annotatedType) {
+        throw DiagnosticsError(diagnostics: [
+          Diagnostic(
+            node: annotatedType,
+            message: RecordDiagnosticMessage(
+              "@Record property '\(ident.identifier.text)' can't be typed '\(type)': 'Void' has no value to convert to or from JavaScript",
+              id: "record-void-property"
+            )
+          )
+        ])
+      }
       // A closure has no `decode`, `encode` or dynamic type, and the record converts every property both
       // ways. A JavaScript function decodes into a native closure only as a `@JS` argument; a native
       // closure can't be encoded.
@@ -309,11 +339,14 @@ private func recordProperties(
         }
         return FreeFormConversion(type: annotatedType)
       }
+      let canonicalType =
+        annotatedType.map(canonicalTypeKey) ?? canonicalTypeKey(TypeSyntax(stringLiteral: type))
       properties.append(
         RecordProperty(
           name: ident.identifier.text,
           type: type,
-          defaultValue: binding.initializer?.value.trimmedDescription,
+          canonicalType: canonicalType,
+          defaultValueExpr: binding.initializer?.value,
           isOptional: annotatedType.map(isOptionalType) ?? false,
           hasImplicitNilDefault: isVar && (annotatedType.map(hasImplicitNilDefault) ?? false),
           freeForm: freeForm
@@ -417,41 +450,79 @@ private func fromDictionaryFactory() -> DeclSyntax {
     """
 }
 
+/// Synthesized parameter and local variable names for `decode(_:in:)`, disambiguated against any
+/// identifiers referenced in the record's default-value expressions so no local or parameter shadows
+/// a symbol a default expression refers to.
+private struct DecodeLocalNames {
+  let value: String
+  let runtime: String
+  let object: String
+  let propNames: String
+  let fields: [String]
+  let jsValues: [String]
+
+  init(properties: [RecordProperty]) {
+    var reserved = Set(properties.compactMap(\.defaultValueExpr).flatMap(identifierNames(in:)))
+    func pick(_ base: String) -> String {
+      let chosen = unusedName(base, in: reserved)
+      reserved.insert(chosen)
+      return chosen
+    }
+    self.value = pick("value")
+    self.runtime = pick("runtime")
+    self.object = pick("object")
+    self.propNames = pick("_propNames")
+    var fields: [String] = []
+    var jsValues: [String] = []
+    for (index, property) in properties.enumerated() {
+      fields.append(pick("field\(index)"))
+      jsValues.append(pick(derivedIdentifier(from: property.name, suffix: "JSValue")))
+    }
+    self.fields = fields
+    self.jsValues = jsValues
+  }
+}
+
 /// Builds a factory body: per-property reads into locals, then a single call to the synthesized
 /// memberwise init. Each property's declared default expression is captured at parse time and inlined
 /// directly into the omitted-property branch (see the read-line builders), so the factory needs neither
 /// a throwaway `Self()` nor the record's `init()`.
-private func factoryBody(properties: [RecordProperty], readLines: [String]) -> String {
+private func factoryBody(properties: [RecordProperty], fieldLocals: [String], readLines: [String]) -> String {
   var lines: [String] = []
   lines.append(contentsOf: readLines)
-  let initArgs = properties.enumerated().map { "\(argumentLabel(for: $1.name)): \(fieldLocal($0))" }.joined(
+  let initArgs = properties.enumerated().map { "\(argumentLabel(for: $1.name)): \(fieldLocals[$0])" }.joined(
     separator: ", "
   )
   lines.append("  return Self(\(initArgs))")
   return lines.joined(separator: "\n")
 }
 
-/// The local that holds the value of the property at `index` in a factory. It's numbered rather than
-/// named after the property, so no property can collide with it or with the factory's other parameters
-/// and locals (`object`, `runtime`, `dictionary`, `appContext`).
-private func fieldLocal(_ index: Int) -> String {
-  return "field\(index)"
-}
-
-/// Per-property read statements, each producing a `let field<index>` from the property of the JS object
-/// named `object`. The property is lent to a closure as a `JavaScriptUnownedValue` and decoded there the
-/// same way as a `@JS` argument (see `decodeCall`), so the read doesn't allocate a `JavaScriptValue`.
-/// Only the generic free-form decode copies the value into one.
-private func jsObjectReadLines(properties: [RecordProperty], cachesPropNames: Bool) -> [String] {
+/// Per-property read statements, each producing a `let <field>` from the property of the JS object.
+/// The property is lent to a closure as a `JavaScriptUnownedValue` and decoded there the same way as
+/// a `@JS` argument (see `decodeCall`), so the read doesn't allocate a `JavaScriptValue`. Only the
+/// generic free-form decode copies the value into one.
+private func jsObjectReadLines(
+  properties: [RecordProperty],
+  cachesPropNames: Bool,
+  names: DecodeLocalNames
+) -> [String] {
+  let propertyNames = Set(properties.map(\.key))
   var lines: [String] = []
   for (index, property) in properties.enumerated() {
-    let valueVar = derivedIdentifier(from: property.name, suffix: "JSValue")
-    let decode = "try \(decodeCall(property.type, freeForm: property.freeForm, from: valueVar))"
-    let propName = propNameArgument(for: property, at: index, cached: cachesPropNames)
-    lines.append("  let \(fieldLocal(index)) = try object.withUnownedProperty(\(propName)) { \(valueVar) in")
+    let valueVar = names.jsValues[index]
+    let needsTypeAlias =
+      property.freeForm == nil && tupleConversion(of: property.type) == nil
+      && !typeIdentifierTokens(in: [property.type]).isDisjoint(with: propertyNames)
+    let decodeType = needsTypeAlias ? "_FieldType" : property.type
+    let decode = "try \(decodeCall(decodeType, freeForm: property.freeForm, from: valueVar, in: names.runtime))"
+    let propName = propNameArgument(for: property, at: index, cached: cachesPropNames, propNamesLocal: names.propNames)
+    lines.append("  let \(names.fields[index]) = try \(names.object).withUnownedProperty(\(propName)) { \(valueVar) in")
+    if needsTypeAlias {
+      lines.append("    typealias _FieldType = \(expressionType(property.type))")
+    }
     if property.isRequired {
       lines.append("    guard !\(valueVar).isUndefined() else {")
-      lines.append("      throw RecordPropertyRequiredException(\"\(property.key)\")")
+      lines.append("      throw RecordPropertyRequiredException(\(swiftStringLiteral(property.key)))")
       lines.append("    }")
       lines.append("    return \(decode)")
     } else if let defaultValue = property.defaultValue {
@@ -470,7 +541,7 @@ private func jsObjectReadLines(properties: [RecordProperty], cachesPropNames: Bo
 private func toDictionaryMethod(properties: [RecordProperty]) -> DeclSyntax {
   var lines = ["  var dictionary: [String: Any] = [:]"]
   for property in properties {
-    lines.append("  dictionary[\"\(property.key)\"] = self.\(property.name)")
+    lines.append("  dictionary[\(swiftStringLiteral(property.key))] = self.\(property.name)")
   }
   lines.append("  return dictionary")
   return """
@@ -508,24 +579,33 @@ private func javaScriptCodableWitnesses(
   typeName: String,
   cachesPropNames: Bool
 ) -> [DeclSyntax] {
+  let decodeNames = DecodeLocalNames(properties: properties)
   // An empty record still decodes only from an object, but has no property to read off it.
   let objectLine =
     properties.isEmpty
-    ? "  _ = try value.asObject(in: runtime)"
-    : "  let object = try value.asObject(in: runtime)"
-  let lookupLines = cachesPropNames ? propNamesLookupLines() : []
-  let readLines = lookupLines + jsObjectReadLines(properties: properties, cachesPropNames: cachesPropNames)
-  let decodeBody = objectLine + "\n" + factoryBody(properties: properties, readLines: readLines)
+    ? "  _ = try \(decodeNames.value).asObject(in: \(decodeNames.runtime))"
+    : "  let \(decodeNames.object) = try \(decodeNames.value).asObject(in: \(decodeNames.runtime))"
+  let decodeLookupLines =
+    cachesPropNames ? propNamesLookupLines(propNamesLocal: decodeNames.propNames, runtime: decodeNames.runtime) : []
+  let readLines =
+    decodeLookupLines + jsObjectReadLines(properties: properties, cachesPropNames: cachesPropNames, names: decodeNames)
+  let decodeBody =
+    objectLine + "\n" + factoryBody(properties: properties, fieldLocals: decodeNames.fields, readLines: readLines)
+  let encodeLookupLines = cachesPropNames ? propNamesLookupLines() : []
   let objectLines =
     ["  let object = runtime.createObject()"]
-    + lookupLines
+    + encodeLookupLines
     + objectWriteLines(properties: properties, of: "value", cachesPropNames: cachesPropNames)
   let encodeLines = objectLines + ["  return object.takeValue()"]
   let encodeIntoSlotLines = objectLines + ["  slot.emplace(object)"]
+  let runtimeParamDecl =
+    decodeNames.runtime == "runtime"
+    ? "in runtime: borrowing JavaScriptRuntime"
+    : "in \(decodeNames.runtime): borrowing JavaScriptRuntime"
   return [
     """
     @JavaScriptActor
-    public static func decode(_ value: borrowing JavaScriptUnownedValue, in runtime: borrowing JavaScriptRuntime) throws -> Self {
+    public static func decode(_ \(raw: decodeNames.value): borrowing JavaScriptUnownedValue, \(raw: runtimeParamDecl)) throws -> Self {
     \(raw: decodeBody)
     }
     """,
@@ -591,7 +671,7 @@ private func propNamesClass(properties: [RecordProperty]) -> DeclSyntax {
     "  let \(propNameMember(index)): JavaScriptPropNameID"
   }
   let assignments = properties.enumerated().map { index, property in
-    "    self.\(propNameMember(index)) = JavaScriptPropNameID(runtime, string: \"\(property.key)\")"
+    "    self.\(propNameMember(index)) = JavaScriptPropNameID(runtime, string: \(swiftStringLiteral(property.key)))"
   }
   return """
     nonisolated private final class \(raw: propNamesTypeName) {
@@ -610,20 +690,28 @@ private func propNameMember(_ index: Int) -> String {
   return "_name\(index)"
 }
 
-/// The statements that get the record's property names from the runtime cache into `_propNames`, at the
-/// start of `decode` and `encode`.
-private func propNamesLookupLines() -> [String] {
+/// The statements that get the record's property names from the runtime cache into `propNamesLocal`,
+/// at the start of `decode` and `encode`.
+private func propNamesLookupLines(
+  propNamesLocal: String = "_propNames",
+  runtime: String = "runtime"
+) -> [String] {
   return [
-    "  let _propNames = runtime.cached(\(propNamesTypeName)._key) {",
-    "    return \(propNamesTypeName)(runtime)",
+    "  let \(propNamesLocal) = \(runtime).cached(\(propNamesTypeName)._key) {",
+    "    return \(propNamesTypeName)(\(runtime))",
     "  }",
   ]
 }
 
 /// The first argument of the `withUnownedProperty` and `setProperty` calls for the property at `index`:
-/// its name from `_propNames`, or the key as a string literal when the record can't hold the cache key.
-private func propNameArgument(for property: RecordProperty, at index: Int, cached: Bool) -> String {
-  return cached ? "_propNames.\(propNameMember(index))" : "\"\(property.key)\""
+/// its name from `propNamesLocal`, or the key as a string literal when the record can't hold the cache key.
+private func propNameArgument(
+  for property: RecordProperty,
+  at index: Int,
+  cached: Bool,
+  propNamesLocal: String = "_propNames"
+) -> String {
+  return cached ? "\(propNamesLocal).\(propNameMember(index))" : swiftStringLiteral(property.key)
 }
 
 /// True when the record or a type that encloses it is generic. Swift doesn't support static stored
@@ -638,25 +726,81 @@ private func isInGenericContext(_ declaration: some DeclGroupSyntax, context: so
 
 // MARK: - Helpers
 
-/// The parameter-label list of every initializer the type already declares, used to avoid emitting a
-/// duplicate of one the author hand-wrote. Each entry is the ordered external argument labels of one
-/// `init` — e.g. `init(name: String, count: Int)` → `["name", "count"]`, and `init()` → `[]`. A
-/// parameter written with `_` or with no external label contributes its internal name's absence as an
-/// empty-string label, which simply won't match the macro's always-labeled signatures (a safe miss).
-private func initializerParameterLabels(of declaration: some DeclGroupSyntax) -> [[String]] {
-  var signatures: [[String]] = []
-  for member in declaration.memberBlock.members {
-    guard let initDecl = member.decl.as(InitializerDeclSyntax.self) else {
+private struct ExistingInitializers {
+  var hasUsableDefaultInit = false
+  var hasUsableMemberwiseInit = false
+  var diagnostics: [Diagnostic] = []
+}
+
+/// Inspects author-declared initializers on `declaration` (including inside `#if` clauses) to decide
+/// whether the macro should skip synthesizing `init()` or the memberwise `init(...)`, and flags any
+/// failable or throwing initializer whose signature collides with either synthesized initializer.
+/// Generic and `async` initializers are distinct overloads and do not suppress synthesis.
+private func analyzeInitializers(
+  of declaration: some DeclGroupSyntax,
+  properties: [RecordProperty]
+) -> ExistingInitializers {
+  var result = ExistingInitializers()
+  for member in flattenedMembers(declaration.memberBlock.members) {
+    guard let initDecl = member.decl.as(InitializerDeclSyntax.self),
+      initDecl.genericParameterClause == nil,
+      initDecl.signature.effectSpecifiers?.asyncSpecifier == nil
+    else {
       continue
     }
-    let labels = initDecl.signature.parameterClause.parameters.map { parameter in
-      // `firstName` is the external label (or `_`); fall back to the internal name when omitted.
-      let label = withoutBackticks(parameter.firstName.text)
-      return label == "_" ? "" : label
+    let parameters = initDecl.signature.parameterClause.parameters.map { parameter -> (label: String?, type: String) in
+      let label: String? =
+        parameter.firstName.tokenKind == .wildcard ? nil : withoutBackticks(parameter.firstName.text)
+      return (label, canonicalTypeKey(parameter.type))
     }
-    signatures.append(labels)
+    let isFailable = initDecl.optionalMark != nil
+    let isThrowing = ThrowingKind(initDecl.signature.effectSpecifiers?.throwsClause) != .none
+    let matchesDefault = parameters.isEmpty
+    let matchesMemberwise =
+      parameters.count == properties.count
+      && zip(parameters, properties).allSatisfy { param, prop in
+        param.label == prop.key && param.type == prop.canonicalType
+      }
+
+    if matchesDefault {
+      if isFailable || isThrowing {
+        result.diagnostics.append(
+          Diagnostic(
+            node: Syntax(initDecl.optionalMark) ?? Syntax(initDecl.signature.effectSpecifiers?.throwsClause)
+              ?? Syntax(initDecl.initKeyword),
+            message: RecordDiagnosticMessage(
+              "@Record needs a non-failable, non-throwing 'init()' to conform to 'Record'",
+              id: "record-unusable-init"
+            )
+          )
+        )
+      } else {
+        result.hasUsableDefaultInit = true
+        if properties.isEmpty {
+          result.hasUsableMemberwiseInit = true
+        }
+      }
+      continue
+    }
+
+    if matchesMemberwise {
+      if isFailable || isThrowing {
+        result.diagnostics.append(
+          Diagnostic(
+            node: Syntax(initDecl.optionalMark) ?? Syntax(initDecl.signature.effectSpecifiers?.throwsClause)
+              ?? Syntax(initDecl.initKeyword),
+            message: RecordDiagnosticMessage(
+              "@Record calls this initializer synchronously without 'try' when decoding from JavaScript, so it can't be failable or throwing",
+              id: "record-unusable-init"
+            )
+          )
+        )
+      } else {
+        result.hasUsableMemberwiseInit = true
+      }
+    }
   }
-  return signatures
+  return result
 }
 
 /// The errors for a class the macro can't synthesize a record for: one that isn't `final`, or one
@@ -703,7 +847,8 @@ private func unsetPrivatePropertyDiagnostics(of declaration: some DeclGroupSynta
   for member in declaration.memberBlock.members {
     guard let varDecl = member.decl.as(VariableDeclSyntax.self),
       let access = varDecl.modifiers.first(where: {
-        $0.name.tokenKind == .keyword(.private) || $0.name.tokenKind == .keyword(.fileprivate)
+        $0.detail == nil
+          && ($0.name.tokenKind == .keyword(.private) || $0.name.tokenKind == .keyword(.fileprivate))
       }),
       !varDecl.modifiers.contains(where: {
         $0.name.tokenKind == .keyword(.static) || $0.name.tokenKind == .keyword(.class)

@@ -28,3 +28,13 @@ public enum KeywordLabelUnion {
   case integer(`default`: Int)
   case text(`inout`: String)
 }
+
+// A recursive `indirect enum` union exercising non-recursive `decodableKinds` and nested decoding.
+@Union
+public indirect enum JSONValue: Sendable {
+  case text(String)
+  case number(Double)
+  case flag(Bool)
+  case object([String: JSONValue])
+  case array([JSONValue])
+}
