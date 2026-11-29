@@ -8,9 +8,9 @@ import SwiftSyntaxMacros
 // evaluates each script in its decorate hook and binds the resulting JavaScript function instead of a
 // native one, and its member attribute role marks the member unavailable in Swift.
 //
-// `ScriptMacro` reports what its lexical context shows: a use outside a function, getter or setter, in
-// a member without `@JS` and outside a binding class. The lexical context leaves out bodies, accessors
-// and initializers, so the class macro reports the rest (see `diagnoseScriptMembers`).
+// `ScriptMacro` reports a use outside a binding class when its lexical context shows one. The lexical
+// context leaves out bodies, accessors and initial values, and differs between compilers, so the class
+// macro reports the misuses in its body (see `diagnoseScriptMembers`).
 
 /// The name of the macro, as `#script` is written.
 internal let scriptMacroName = "script"
@@ -138,39 +138,60 @@ internal func scriptMemberUnavailableAttribute(for member: some SyntaxProtocol) 
   return "@available(*, unavailable, message: \(raw: message))"
 }
 
-/// The uses of `#script` in `node`, outside the closures in it: `ScriptMacro` reports a use in a
-/// closure.
-private func scriptCalls(in node: some SyntaxProtocol) -> [Syntax] {
+/// A use of `#script` in a member, and whether it's in a closure.
+private struct ScriptCall {
+  let node: Syntax
+  let isInClosure: Bool
+}
+
+/// The uses of `#script` in `node`, outside the types declared in it, which aren't binding classes.
+private func scriptCalls(in node: some SyntaxProtocol) -> [ScriptCall] {
   let finder = ScriptCallFinder(viewMode: .sourceAccurate)
   finder.walk(node)
   return finder.calls
 }
 
-/// Collects the uses of `#script`, as an expression or in a statement position, outside closures.
-private final class ScriptCallFinder: SyntaxVisitor {
-  private(set) var calls: [Syntax] = []
+/// The uses of `#script` outside a closure, which aren't reported as a use in a closure.
+private func directScriptCalls(in node: some SyntaxProtocol) -> [Syntax] {
+  return scriptCalls(in: node).filter { !$0.isInClosure }.map(\.node)
+}
+
+/// Collects the uses of `#script`, as an expression or in a statement position. It doesn't enter a type
+/// or an extension: `#script` reports a use there, since it isn't in a binding class.
+private final class ScriptCallFinder: SyntaxAnyVisitor {
+  private(set) var calls: [ScriptCall] = []
+  private var closureDepth = 0
 
   override func visit(_ node: MacroExpansionExprSyntax) -> SyntaxVisitorContinueKind {
     if node.macroName.text == scriptMacroName {
-      calls.append(Syntax(node))
+      calls.append(ScriptCall(node: Syntax(node), isInClosure: closureDepth > 0))
     }
     return .visitChildren
   }
 
   override func visit(_ node: MacroExpansionDeclSyntax) -> SyntaxVisitorContinueKind {
     if node.macroName.text == scriptMacroName {
-      calls.append(Syntax(node))
+      calls.append(ScriptCall(node: Syntax(node), isInClosure: closureDepth > 0))
     }
     return .visitChildren
   }
 
   override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
-    return .skipChildren
+    closureDepth += 1
+    return .visitChildren
+  }
+
+  override func visitPost(_ node: ClosureExprSyntax) {
+    closureDepth -= 1
+  }
+
+  override func visitAny(_ node: Syntax) -> SyntaxVisitorContinueKind {
+    return node.isProtocol(DeclGroupSyntax.self) ? .skipChildren : .visitChildren
   }
 }
 
-/// True when `node` uses `#script` anywhere outside a closure. The class macro leaves such a member out
-/// of the binding when it isn't a member written in JavaScript, since its body or getter traps.
+/// True when `node` uses `#script` anywhere. The class macro leaves such a member out of the binding when
+/// it isn't a member written in JavaScript, since its body or getter traps.
 internal func containsScriptCall(_ node: some SyntaxProtocol) -> Bool {
   return !scriptCalls(in: node).isEmpty
 }
@@ -185,42 +206,53 @@ internal func isLeftOutForScript(_ funcDecl: FunctionDeclSyntax) -> Bool {
   return funcDecl.body.map { containsScriptCall($0) } ?? false
 }
 
-/// Reports the uses of `#script` in the `@JS` members of a class body that the lexical context of
-/// `ScriptMacro` doesn't show:
+/// Reports the uses of `#script` in a class body that aren't the body of a member written in
+/// JavaScript. The class macro reads the whole body, so it reports them with any compiler, unlike
+/// `ScriptMacro`, which sees only its lexical context:
+/// - `#script` in a closure, in an initializer, or in a member without `@JS`;
 /// - `#script` next to other statements, or inside another expression or statement;
-/// - `#script` in the initial value of a stored property;
+/// - `#script` in the initial value of a stored property, or in a property observer;
 /// - a property with one accessor written in JavaScript and one in Swift;
 /// - `#script` in a declaration with more than one binding.
+///
+/// A type declared in the body isn't a binding class, and `#script` reports a use in it.
 internal func diagnoseScriptMembers(in memberBlock: MemberBlockSyntax, in context: some MacroExpansionContext) {
   for member in flattenedMembers(memberBlock.members) {
     let decl = member.decl
-    guard memberHasJSAttribute(decl) else {
+    guard !decl.isProtocol(DeclGroupSyntax.self) else {
       continue
     }
-    if let funcDecl = decl.as(FunctionDeclSyntax.self), let body = funcDecl.body,
-      functionScriptCall(funcDecl) == nil
-    {
-      for call in scriptCalls(in: body) {
-        context.diagnose(Diagnostic(node: call, message: ScriptMemberMessage.notOnlyStatement))
+    let calls = scriptCalls(in: decl)
+    for call in calls where call.isInClosure {
+      context.diagnose(Diagnostic(node: call.node, message: ScriptMemberMessage.closure))
+    }
+    let direct = calls.filter { !$0.isInClosure }.map(\.node)
+    guard !direct.isEmpty else {
+      continue
+    }
+    if decl.is(InitializerDeclSyntax.self) {
+      diagnose(direct, .initializer, in: context)
+      continue
+    }
+    guard memberHasJSAttribute(decl) else {
+      diagnose(direct, .missingJS, in: context)
+      continue
+    }
+    if let funcDecl = decl.as(FunctionDeclSyntax.self) {
+      if functionScriptCall(funcDecl) == nil {
+        diagnose(direct, .notOnlyStatement, in: context)
       }
       continue
     }
     guard let varDecl = decl.as(VariableDeclSyntax.self) else {
       continue
     }
-    if varDecl.bindings.count > 1 {
-      for call in scriptCalls(in: varDecl.bindings) {
-        context.diagnose(Diagnostic(node: call, message: ScriptMemberMessage.multipleBindings))
-      }
-      continue
-    }
-    guard let binding = varDecl.bindings.first else {
+    guard varDecl.bindings.count == 1, let binding = varDecl.bindings.first else {
+      diagnose(direct, .multipleBindings, in: context)
       continue
     }
     if let initializer = binding.initializer {
-      for call in scriptCalls(in: initializer) {
-        context.diagnose(Diagnostic(node: call, message: ScriptMemberMessage.storedProperty))
-      }
+      diagnose(directScriptCalls(in: initializer), .storedProperty, in: context)
     }
     guard let accessorBlock = binding.accessorBlock else {
       continue
@@ -228,9 +260,7 @@ internal func diagnoseScriptMembers(in memberBlock: MemberBlockSyntax, in contex
     switch accessorBlock.accessors {
     case .getter(let statements):
       if soleScriptCall(in: statements) == nil {
-        for call in scriptCalls(in: statements) {
-          context.diagnose(Diagnostic(node: call, message: ScriptMemberMessage.notOnlyStatement))
-        }
+        diagnose(directScriptCalls(in: statements), .notOnlyStatement, in: context)
       }
     case .accessors(let accessors):
       diagnoseScriptAccessors(accessors, in: context)
@@ -238,27 +268,32 @@ internal func diagnoseScriptMembers(in memberBlock: MemberBlockSyntax, in contex
   }
 }
 
-/// Reports a `get` or `set` accessor that uses `#script` next to other statements, and a property whose
-/// `get` and `set` aren't both written in JavaScript. `ScriptMacro` reports `#script` in the other
-/// accessors, such as `willSet`.
+private func diagnose(_ calls: [Syntax], _ message: ScriptMemberMessage, in context: some MacroExpansionContext) {
+  for call in calls {
+    context.diagnose(Diagnostic(node: call, message: message))
+  }
+}
+
+/// Reports `#script` in a property observer, a `get` or `set` accessor that uses `#script` next to other
+/// statements, and a property whose `get` and `set` aren't both written in JavaScript.
 private func diagnoseScriptAccessors(_ accessors: AccessorDeclListSyntax, in context: some MacroExpansionContext) {
   var scriptAccessors: [AccessorDeclSyntax] = []
   var nativeAccessors: [AccessorDeclSyntax] = []
   for accessor in accessors {
-    let kind = accessor.accessorSpecifier.tokenKind
-    guard kind == .keyword(.get) || kind == .keyword(.set) else {
-      continue
-    }
-    if soleScriptCall(in: accessor.body?.statements) != nil {
-      scriptAccessors.append(accessor)
-      continue
-    }
-    let calls = accessor.body.map { scriptCalls(in: $0) } ?? []
-    for call in calls {
-      context.diagnose(Diagnostic(node: call, message: ScriptMemberMessage.notOnlyStatement))
-    }
-    if calls.isEmpty {
-      nativeAccessors.append(accessor)
+    let calls = accessor.body.map { directScriptCalls(in: $0) } ?? []
+    switch accessor.accessorSpecifier.tokenKind {
+    case .keyword(.get), .keyword(.set):
+      if soleScriptCall(in: accessor.body?.statements) != nil {
+        scriptAccessors.append(accessor)
+      } else if calls.isEmpty {
+        nativeAccessors.append(accessor)
+      } else {
+        diagnose(calls, .notOnlyStatement, in: context)
+      }
+    case .keyword(.willSet), .keyword(.didSet):
+      diagnose(calls, .observer, in: context)
+    default:
+      diagnose(calls, .notOnlyStatement, in: context)
     }
   }
   guard !scriptAccessors.isEmpty else {
@@ -271,7 +306,11 @@ private func diagnoseScriptAccessors(_ accessors: AccessorDeclListSyntax, in con
 
 private enum ScriptMemberMessage: String, ExpoDiagnosticMessage {
   case notOnlyStatement
+  case closure
+  case initializer
+  case missingJS
   case storedProperty
+  case observer
   case mixedAccessors
   case multipleBindings
 
@@ -280,9 +319,21 @@ private enum ScriptMemberMessage: String, ExpoDiagnosticMessage {
     case .notOnlyStatement:
       return
         "#script must be the only statement of the body of a @JS function, or of the getter or setter of a @JS property. The script replaces the whole member in JavaScript, so the member can't run Swift code too"
+    case .closure:
+      return
+        "#script can't be used in a closure. It must be the only statement of the body of a @JS function, or of the getter or setter of a @JS property"
+    case .initializer:
+      return
+        "#script can't be the body of an initializer: JavaScript constructs an instance with the native initializer. Write a static @JS function in JavaScript instead"
+    case .missingJS:
+      return
+        "#script works only in a @JS member: the class macro binds only the @JS members, so JavaScript wouldn't get this one. Add @JS to the member"
     case .storedProperty:
       return
         "#script can't be the initial value of a stored property: Swift runs the initial value for each instance, and a stored property can't be unavailable in Swift. Make the property computed, such as 'var name: String { #script(\"function () { ... }\") }'"
+    case .observer:
+      return
+        "#script can't be in a property observer: a property with observers is stored. Make the property computed, with #script in its getter"
     case .mixedAccessors:
       return
         "A @JS property written in JavaScript needs #script in both its getter and its setter: JavaScript calls the scripts, so it can't call a Swift accessor of the same property"
@@ -295,8 +346,16 @@ private enum ScriptMemberMessage: String, ExpoDiagnosticMessage {
     switch self {
     case .notOnlyStatement:
       return "script-not-only-statement"
+    case .closure:
+      return "script-in-closure"
+    case .initializer:
+      return "script-in-initializer"
+    case .missingJS:
+      return "script-without-js"
     case .storedProperty:
       return "script-stored-property"
+    case .observer:
+      return "script-in-observer"
     case .mixedAccessors:
       return "script-mixed-accessors"
     case .multipleBindings:

@@ -20,10 +20,10 @@ import SwiftSyntaxMacros
 /// from the member, evaluate it in their decorate hook and bind the resulting function, and mark the
 /// member unavailable in Swift (see `ScriptMembers.swift`). So nothing reaches the `fatalError`.
 ///
-/// The macro reports what its lexical context shows: a script that isn't one string literal, a use
-/// outside the body of a function or of a getter or setter, in a member without `@JS`, and outside a
-/// binding class. It warns about an arrow function that reads `this`, since an arrow function takes
-/// `this` from where it's defined, not from the call.
+/// The macro reports a script that isn't one string literal, and a use outside a binding class when its
+/// lexical context shows one. It warns about an arrow function that reads `this`, since an arrow function
+/// takes `this` from where it's defined, not from the call. The class macros report the other misuses
+/// (see `diagnoseScriptMembers`).
 public struct ScriptMacro: ExpressionMacro {
   public static func expansion(
     of node: some FreestandingMacroExpansionSyntax,
@@ -42,61 +42,30 @@ public struct ScriptMacro: ExpressionMacro {
   }
 }
 
-/// Reports a use of `#script` in a place that its lexical context shows to be wrong, and returns the
-/// member that it's in, which names the member in the `fatalError`. The lexical context leaves out the
-/// bodies, accessors and initial values, so the class macro reports what only those show, such as a
-/// `#script` next to other statements (see `diagnoseScriptMembers`). So `try`, `await` and `unsafe` are
-/// skipped here: the class macro reports them, since `#script` isn't the only statement then.
+/// Reports a use of `#script` outside a binding class, and returns the member that it's in, which names
+/// the member in the `fatalError`.
+///
+/// The lexical context differs between compilers: Swift 6.4 passes the property of a getter or setter,
+/// and the compiler of Xcode 26.4 passes a different context there. So this reports only what every
+/// compiler shows: an innermost
+/// type or extension that isn't a binding class, or a function or property outside any type. An empty
+/// context, or one with only an accessor, isn't reported. The class macros read the whole class body, so
+/// they report the misuses in a binding class, such as a member without `@JS` (see
+/// `diagnoseScriptMembers`).
 private func diagnoseLexicalContext(
   of node: some FreestandingMacroExpansionSyntax,
   in context: some MacroExpansionContext
 ) -> Syntax? {
-  var contexts = context.lexicalContext.drop(while: {
-    $0.is(TryExprSyntax.self) || $0.is(AwaitExprSyntax.self) || $0.is(UnsafeExprSyntax.self)
-  })
-  guard let first = contexts.first else {
-    context.diagnose(Diagnostic(node: node, message: ScriptMessage.placement))
-    return nil
+  let contexts = context.lexicalContext
+  let member = contexts.first {
+    $0.is(FunctionDeclSyntax.self) || $0.is(VariableDeclSyntax.self) || $0.is(InitializerDeclSyntax.self)
   }
-  if first.is(ClosureExprSyntax.self) {
-    context.diagnose(Diagnostic(node: node, message: ScriptMessage.closure))
-    return nil
-  }
-  let accessor = first.as(AccessorDeclSyntax.self)
-  if accessor != nil {
-    contexts = contexts.dropFirst()
-  }
-  guard let member = contexts.first, let memberDecl = member.as(DeclSyntax.self) else {
-    context.diagnose(Diagnostic(node: node, message: ScriptMessage.placement))
-    return nil
-  }
-  if member.is(InitializerDeclSyntax.self) {
-    context.diagnose(Diagnostic(node: node, message: ScriptMessage.initializer))
-    return nil
-  }
-  guard member.is(FunctionDeclSyntax.self) || member.is(VariableDeclSyntax.self) else {
-    context.diagnose(Diagnostic(node: node, message: ScriptMessage.placement))
-    return nil
-  }
-  if let accessor {
-    switch accessor.accessorSpecifier.tokenKind {
-    case .keyword(.get), .keyword(.set):
-      break
-    case .keyword(.willSet), .keyword(.didSet):
-      context.diagnose(Diagnostic(node: node, message: ScriptMessage.observer))
-      return member
-    default:
-      context.diagnose(Diagnostic(node: node, message: ScriptMessage.placement))
-      return member
+  if let enclosingType = contexts.first(where: { $0.isProtocol(DeclGroupSyntax.self) }) {
+    if !isBindingClass(enclosingType) {
+      context.diagnose(Diagnostic(node: node, message: ScriptMessage.outsideBindingClass))
     }
-  }
-  guard isBindingClass(contexts.dropFirst().first) else {
+  } else if member != nil {
     context.diagnose(Diagnostic(node: node, message: ScriptMessage.outsideBindingClass))
-    return member
-  }
-  guard memberHasJSAttribute(memberDecl) else {
-    context.diagnose(Diagnostic(node: node, message: ScriptMessage.missingJS))
-    return member
   }
   return member
 }
@@ -235,11 +204,6 @@ private struct JavaScriptScanner {
 
 private enum ScriptMessage: String, ExpoDiagnosticMessage {
   case literal
-  case placement
-  case closure
-  case initializer
-  case observer
-  case missingJS
   case outsideBindingClass
   case arrowFunction
 
@@ -248,21 +212,6 @@ private enum ScriptMessage: String, ExpoDiagnosticMessage {
     case .literal:
       return
         "#script takes the JavaScript source as one string literal without interpolation: the class macro copies the source into the hook that binds the members, which runs without an instance"
-    case .placement:
-      return
-        "#script must be the only statement of the body of a @JS function, or of the getter or setter of a @JS property"
-    case .closure:
-      return
-        "#script can't be used in a closure. It must be the only statement of the body of a @JS function, or of the getter or setter of a @JS property"
-    case .initializer:
-      return
-        "#script can't be the body of an initializer: JavaScript constructs an instance with the native initializer. Write a static @JS function in JavaScript instead"
-    case .observer:
-      return
-        "#script can't be in a property observer: a property with observers is stored. Make the property computed, with #script in its getter"
-    case .missingJS:
-      return
-        "#script works only in a @JS member: the class macro binds only the @JS members, so JavaScript wouldn't get this one. Add @JS to the member"
     case .outsideBindingClass:
       return
         "#script works only in a @JS member of an @ExpoModule, @SharedObject or @JSClass class, whose macro binds the script to JavaScript"
@@ -276,16 +225,6 @@ private enum ScriptMessage: String, ExpoDiagnosticMessage {
     switch self {
     case .literal:
       return "script-literal"
-    case .placement:
-      return "script-placement"
-    case .closure:
-      return "script-in-closure"
-    case .initializer:
-      return "script-in-initializer"
-    case .observer:
-      return "script-in-observer"
-    case .missingJS:
-      return "script-without-js"
     case .outsideBindingClass:
       return "script-outside-binding-class"
     case .arrowFunction:

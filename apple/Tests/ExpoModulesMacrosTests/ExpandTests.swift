@@ -233,32 +233,31 @@ struct ExpandTests {
 
   @Test
   func `Reports #script diagnostics at their location, also in members that a class macro rebuilds`() {
-    // `@JSClass` adds `@JavaScriptActor` to the initializer and the property, so the macro system expands their
-    // `#script` in rebuilt members, which aren't in the file. The scripts have the same text, so only their members
-    // tell them apart.
+    // `@ExpoModule` marks `first` and `second` unavailable, so the macro system expands their `#script` in
+    // rebuilt members, which aren't in the file. The scripts have the same text, so only their members tell
+    // them apart. `third` has no `@JS`, so it isn't rebuilt.
     let source = """
-      @JSClass
-      public final class Shape {
+      @ExpoModule
+      public final class Tools {
         @JS
-        init() {
-          #script("function () {}")
+        func first() -> String {
+          #script(source)
         }
 
         @JS
-        var sides: Int = 0 {
-          didSet {
-            #script("function () {}")
-          }
+        func second() -> String {
+          #script(source)
         }
 
-        func area() -> Double {
-          #script("function () {}")
+        func third() -> String {
+          #script(source)
         }
       }
       """
-    let result = expandMacros(source: source, file: "Shape.swift", symbols: [])
-    #expect(result.diagnostics.map(\.line) == [5, 11, 16])
-    #expect(result.diagnostics.map(\.column) == [5, 7, 5])
+    let result = expandMacros(source: source, file: "Tools.swift", symbols: [])
+    let literalErrors = result.diagnostics.filter { $0.message.hasPrefix("#script takes") }
+    #expect(literalErrors.map(\.line) == [5, 10, 14])
+    #expect(literalErrors.map(\.column) == [5, 5, 5])
   }
 
   @Test

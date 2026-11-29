@@ -1,4 +1,5 @@
 import ExpoModulesMacrosCore
+import SwiftParser
 import SwiftSyntax
 import SwiftSyntaxMacroExpansion
 import SwiftSyntaxMacros
@@ -17,9 +18,9 @@ private let scriptMacroSpecs: [String: MacroSpec] = [
 ]
 
 /// Only `#script`, for its diagnostics. A class macro that adds an attribute to a member makes the macro
-/// system rebuild the member, and `assertMacroExpansion` then reports the positions in the rebuilt member.
-/// `expand` maps them to the file (see `ExpandTests`). The attributes of the classes and members stay in
-/// the source, so the lexical context of `#script` still shows them.
+/// system rebuild the member, and `assertMacroExpansion` then reports the positions of the diagnostics of
+/// `#script` in the rebuilt member. `expand` maps them to the file (see `ExpandTests`). The attributes of
+/// the classes and members stay in the source, so the lexical context of `#script` still shows them.
 private let scriptOnlySpecs: [String: MacroSpec] = [
   "script": MacroSpec(type: ScriptMacro.self)
 ]
@@ -53,6 +54,9 @@ private func assertExpansion(
     column: column
   )
 }
+
+private let outsideBindingClassMessage =
+  "#script works only in a @JS member of an @ExpoModule, @SharedObject or @JSClass class, whose macro binds the script to JavaScript"
 
 private let placementMessage =
   "#script must be the only statement of the body of a @JS function, or of the getter or setter of a @JS property. The script replaces the whole member in JavaScript, so the member can't run Swift code too"
@@ -426,7 +430,110 @@ struct ScriptMacroTests {
   }
 
   @Test
-  func `#script reports a use outside the body or an accessor of a @JS member of a binding class`() {
+  func `#script reports a use outside a binding class`() {
+    assertExpansion(
+      """
+      @SharedObject
+      public final class Shape: SharedObject {
+        struct Nested {
+          @JS
+          func corners() -> Int {
+            #script("function () { return 0; }")
+          }
+        }
+      }
+
+      extension Shape {
+        @JS
+        func sides() -> Int {
+          #script("function () { return 0; }")
+        }
+      }
+
+      struct Plain {
+        @JS
+        var area: Double {
+          #script("function () { return 0; }")
+        }
+      }
+
+      func area() -> Double {
+        #script("function () { return 0; }")
+      }
+      """,
+      expandedSource: """
+        @SharedObject
+        public final class Shape: SharedObject {
+          struct Nested {
+            @JS
+            func corners() -> Int {
+              fatalError("'corners()' is implemented in JavaScript")
+            }
+          }
+        }
+
+        extension Shape {
+          @JS
+          func sides() -> Int {
+            fatalError("'sides()' is implemented in JavaScript")
+          }
+        }
+
+        struct Plain {
+          @JS
+          var area: Double {
+            fatalError("'area' is implemented in JavaScript")
+          }
+        }
+
+        func area() -> Double {
+          fatalError("'area()' is implemented in JavaScript")
+        }
+        """,
+      diagnostics: [(6, 7), (14, 5), (21, 5), (26, 3)].map { position in
+        DiagnosticSpec(message: outsideBindingClassMessage, line: position.0, column: position.1)
+      },
+      macroSpecs: scriptOnlySpecs
+    )
+  }
+
+  @Test
+  func `#script doesn't report a use whose lexical context leaves out the member or the class`() throws {
+    // The compiler of Xcode 26.4 passes a different lexical context for a getter or setter than Swift 6.4,
+    // which passes the property. `#script` reports nothing that it can't see in every context, and the
+    // class macros report the misuses in a binding class.
+    let source = """
+      @SharedObject
+      public final class Shape: SharedObject {
+        @JS
+        var tag: String {
+          get { #script("function () { return 'Shape'; }") }
+        }
+      }
+      """
+    let tree = Parser.parse(source: source)
+    let classDecl = try #require(tree.statements.first?.item.as(ClassDeclSyntax.self))
+    let binding = try #require(classDecl.memberBlock.members.first?.decl.as(VariableDeclSyntax.self)?.bindings.first)
+    guard case .accessors(let accessors) = binding.accessorBlock?.accessors, let getter = accessors.first,
+      let item = getter.body?.statements.first,
+      let script = Syntax(item.item).asProtocol(FreestandingMacroExpansionSyntax.self),
+      let getterContext = getter.asMacroLexicalContext(),
+      let classContext = classDecl.asMacroLexicalContext()
+    else {
+      Issue.record("The getter isn't in the parsed source")
+      return
+    }
+    let lexicalContexts: [[Syntax]] = [[], [getterContext], [getterContext, classContext], [classContext]]
+    for lexicalContext in lexicalContexts {
+      let context = BasicMacroExpansionContext(lexicalContext: lexicalContext)
+      let expansion = try ScriptMacro.expansion(of: script, in: context)
+      #expect(context.diagnostics.isEmpty)
+      #expect(expansion.description == #"fatalError("This member is implemented in JavaScript")"#)
+    }
+  }
+
+  @Test
+  func `Class macros report #script in an initializer, a property observer, a member without @JS and a closure`() {
     assertExpansion(
       """
       @JSClass
@@ -452,27 +559,14 @@ struct ScriptMacroTests {
           [1].map { _ in #script("function () {}") }
         }
       }
-
-      struct Plain {
-        @JS
-        func area() -> Double {
-          #script("function () { return 0; }")
-        }
-      }
-
-      func area() -> Double {
-        #script("function () { return 0; }")
-      }
       """,
       expandedSource: """
-        @JSClass
         public final class Shape {
-          @JS
+          @JavaScriptActor
           init() {
             fatalError("This member is implemented in JavaScript")
           }
-
-          @JS
+          @JavaScriptActor
           var sides: Int = 0 {
             didSet {
               fatalError("'sides' is implemented in JavaScript")
@@ -482,22 +576,41 @@ struct ScriptMacroTests {
           func area() -> Double {
             fatalError("'area()' is implemented in JavaScript")
           }
-
-          @JS
+          @JavaScriptActor
           func corners() -> [Int] {
-            [1].map { _ in fatalError("This member is implemented in JavaScript") }
+            [1].map { _ in fatalError("'corners()' is implemented in JavaScript") }
+          }
+
+          nonisolated public class var _jsName: String {
+            "Shape"
+          }
+
+          nonisolated public class var _jsClassType: (any AnyJavaScriptClass.Type)? {
+            Shape.self
+          }
+
+          nonisolated public class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
+            nil
+          }
+
+          @JavaScriptActor
+          public class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+          }
+
+          @JavaScriptActor
+          public class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+          }
+
+          @JavaScriptActor
+          public class func _constructInstance(this: borrowing JavaScriptValue, arguments: borrowing JavaScriptValuesBuffer, in runtime: JavaScriptRuntime) throws -> (any AnyJavaScriptClass)? {
+            guard arguments.count == 0 else {
+              throw Exceptions.ArgumentsRangeMismatch((functionName: "Shape", received: arguments.count, required: 0, maximum: 0))
+            }
+            return Shape()
           }
         }
 
-        struct Plain {
-          @JS
-          func area() -> Double {
-            fatalError("'area()' is implemented in JavaScript")
-          }
-        }
-
-        func area() -> Double {
-          fatalError("'area()' is implemented in JavaScript")
+        extension Shape: nonisolated AnyJavaScriptClass, nonisolated JavaScriptDecodable {
         }
         """,
       diagnostics: [
@@ -525,20 +638,7 @@ struct ScriptMacroTests {
           line: 21,
           column: 20
         ),
-        DiagnosticSpec(
-          message:
-            "#script works only in a @JS member of an @ExpoModule, @SharedObject or @JSClass class, whose macro binds the script to JavaScript",
-          line: 28,
-          column: 5
-        ),
-        DiagnosticSpec(
-          message:
-            "#script works only in a @JS member of an @ExpoModule, @SharedObject or @JSClass class, whose macro binds the script to JavaScript",
-          line: 33,
-          column: 3
-        ),
-      ],
-      macroSpecs: scriptOnlySpecs
+      ]
     )
   }
 
