@@ -21,7 +21,7 @@
     "check": "node scripts/check.js",
     "check:portability": "node scripts/check-portability.js",
     "clean": "node -e \"require('node:fs').rmSync('build', { recursive: true, force: true })\"",
-    "test": "tsc -p tsconfig.json && node -e \"require('node:fs').chmodSync('build/cli.js', 0o755)\" && node --test tests",
+    "test": "tsc -p tsconfig.json && node -e \"require('node:fs').chmodSync('build/cli.js', 0o755)\" && node --test \"tests/**/*.test.js\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "swift:format": "node scripts/swift-format.js",
     "swift:lint": "node scripts/swift-format.js --lint",

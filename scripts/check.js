@@ -7,7 +7,7 @@
 // 3. `swift build`
 // 4. `swift test`
 // 5. Compile-check macro expansions on macOS (`scripts/check-compile.js`, skipped with `--skip-compile`)
-// 6. TypeScript wrapper typecheck (`tsc --noEmit`) and build + tests (`tsc && node --test tests`)
+// 6. TypeScript wrapper typecheck (`tsc --noEmit`) and build + tests (`tsc && node --test "tests/**/*.test.js"`)
 // 7. End-to-end scanner wrapper check against the freshly built debug binary (`scripts/check-scan.js --binary`)
 //
 // Usage: node scripts/check.js [--skip-compile]
@@ -75,7 +75,7 @@ function main() {
   run('TypeScript typecheck', node, [tsc, '-p', 'tsconfig.json', '--noEmit']);
   run('TypeScript build', node, [tsc, '-p', 'tsconfig.json']);
   fs.chmodSync(path.join(repoRoot, 'build', 'cli.js'), 0o755);
-  run('Wrapper tests', node, ['--test', 'tests']);
+  run('Wrapper tests', node, ['--test', 'tests/**/*.test.js']);
   run('Scanner wrapper integration check', node, [
     path.join(__dirname, 'check-scan.js'),
     '.',
