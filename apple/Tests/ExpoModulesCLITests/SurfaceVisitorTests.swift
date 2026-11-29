@@ -3837,6 +3837,32 @@ struct ScannerParityTests {
     #expect(declaredClassNames(in: "open class /* note */ CommentBase {}") == ["CommentBase"])
     #expect(declaredClassNames(in: "class/* outer /* nested */ */NestedCommentBase {}") == ["NestedCommentBase"])
     #expect(declaredClassNames(in: "class // line comment\n  LineCommentBase {}") == ["LineCommentBase"])
+    #expect(
+      declaredClassNames(
+        in: """
+          /// A base class
+          /// for media playback.
+          class DocCommentedBase: SharedObject {}
+          """
+      ).contains("DocCommentedBase")
+    )
+    #expect(
+      declaredClassNames(
+        in: """
+          // Note: class /* starts a block comment
+          class AfterUnclosedComment {}
+          """
+      ).contains("AfterUnclosedComment")
+    )
+    #expect(
+      declaredClassNames(
+        in: """
+          // class /* mentions block comment start
+          class BetweenCommentTokens {}
+          // closes with */
+          """
+      ).contains("BetweenCommentTokens")
+    )
 
     try withTree([
       "Base.swift": """
@@ -3878,7 +3904,6 @@ struct ScannerParityTests {
         @Event(.inline, .blocking) var onConflict: () -> Void
         @Event var onClosurePayload: (() -> Void) -> Void
         @Event var onNestedClosurePayload: ([(Int) -> Void]) -> Void
-        @Event var onAsync: () async -> Void
         @Event var onVariadic: (Int...) -> Void
         @Event var onGood: (Int) -> Void
       }

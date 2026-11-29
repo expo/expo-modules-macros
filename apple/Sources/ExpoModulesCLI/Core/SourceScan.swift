@@ -195,9 +195,9 @@ func swiftFiles(in paths: [String]) -> [String] {
   var seen: Set<String> = []
 
   func appendIfNew(_ filePath: String) {
-    let standardized = URL(fileURLWithPath: filePath).standardizedFileURL.path
-    if seen.insert(fileIdentity(standardized)).inserted {
-      result.append(standardized)
+    let standardized = URL(fileURLWithPath: filePath).standardizedFileURL
+    if seen.insert(standardized.resolvingSymlinksInPath().path).inserted {
+      result.append(standardized.path)
     }
   }
 

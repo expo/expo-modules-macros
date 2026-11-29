@@ -420,7 +420,6 @@ final class SurfaceVisitor: SyntaxVisitor {
       binding.initializer == nil,
       binding.accessorBlock == nil,
       let functionType = underlyingFunctionType(of: binding.typeAnnotation?.type),
-      functionType.effectSpecifiers?.asyncSpecifier == nil,
       isVoidEventReturn(functionType.returnClause.type),
       functionType.parameters.count <= 1
     else {

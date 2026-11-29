@@ -580,16 +580,38 @@ struct ExpandTests {
       atomically: true,
       encoding: .utf8
     )
+    try "open class ConformingSharedBridge: SharedBridge, AnyJavaScriptClass {}\n".write(
+      to: root.appendingPathComponent("ConformingSharedBridge.swift"),
+      atomically: true,
+      encoding: .utf8
+    )
+    try "@JSClass\npublic final class BadConformingSub: ConformingSharedBridge {}\n".write(
+      to: root.appendingPathComponent("BadConformingSub.swift"),
+      atomically: true,
+      encoding: .utf8
+    )
 
     let files = try expandFiles(options: ExpandOptions(paths: [root.path]), expander: .default).get().files
     // Plain-class files are loaded for hints only, not emitted in expanded output.
-    #expect(!files.contains { $0.file.hasSuffix("Intermediate.swift") || $0.file.hasSuffix("SharedBridge.swift") })
+    #expect(
+      !files.contains {
+        $0.file.hasSuffix("Intermediate.swift") || $0.file.hasSuffix("SharedBridge.swift")
+          || $0.file.hasSuffix("ConformingSharedBridge.swift")
+      }
+    )
     let circleExpansion = try #require(files.first { $0.file.hasSuffix("Circle.swift") }?.expansions.only)
     #expect(circleExpansion.source.contains("public override class var _jsName"))
     #expect(!circleExpansion.source.contains("extension Circle"))
 
     let badSubFile = try #require(files.first { $0.file.hasSuffix("BadSub.swift") })
     #expect(badSubFile.diagnostics.contains { $0.message.hasPrefix("A @JSClass class can't be a shared object") })
+
+    let badConformingSubFile = try #require(files.first { $0.file.hasSuffix("BadConformingSub.swift") })
+    #expect(
+      badConformingSubFile.diagnostics.contains {
+        $0.message.hasPrefix("A @JSClass class can't be a shared object")
+      }
+    )
   }
 
   @Test

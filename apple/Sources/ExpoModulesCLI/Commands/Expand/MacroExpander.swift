@@ -107,10 +107,12 @@ func unresolvedSuperclassNames(in trees: [SourceFileSyntax]) -> Set<String> {
   while index < queue.count {
     let declaration = queue[index]
     index += 1
-    if declaration.inheritsSharedObjectBase || declaration.inheritsJSClassProtocol {
+    if declaration.inheritsSharedObjectBase {
       continue
     }
-    guard let spelling = declaration.superclass else {
+    guard let spelling = declaration.superclass,
+      !jsClassProtocolNames.contains(spelling.split(separator: ".").last.map(String.init) ?? spelling)
+    else {
       continue
     }
     let scope = declaration.name.split(separator: ".").dropLast().joined(separator: ".")
