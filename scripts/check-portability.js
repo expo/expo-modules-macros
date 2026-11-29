@@ -42,7 +42,7 @@ const FORBIDDEN_APIS = [
 ];
 
 const IMPORT_FOUNDATION_PATTERN =
-  /(?:^|;)\s*(?:@[A-Za-z_]\w*\s+)*(?:(?:public|internal|private|fileprivate|package)\s+)?(?:@[A-Za-z_]\w*\s+)*import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?Foundation\b/;
+  /(?:^|;)\s*(?:@[A-Za-z_]\w*(?:\([^)]*\))?\s+)*(?:(?:public|internal|private|fileprivate|package)\s+)?(?:@[A-Za-z_]\w*(?:\([^)]*\))?\s+)*import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?Foundation\b/;
 
 /**
  * Strips `//` line comments, nested `/* ... *\/` block comments, and Swift string literal text
@@ -129,6 +129,8 @@ function stripCommentsAndStringsPreservingLines(source) {
       }
 
       if (ch === '/' && next === '*') {
+        // Emit a separating space so `import/*comment*/Foundation` doesn't merge adjacent tokens.
+        out += ' ';
         let depth = 1;
         i += 2;
         while (i < source.length && depth > 0) {

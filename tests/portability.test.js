@@ -135,15 +135,19 @@ let rawInterp = #"prefix \\#(NSString.self)"#
 @preconcurrency import Foundation
 @_implementationOnly import Foundation
 @_exported public import Foundation
+@_spi(Private) import Foundation
 import class Foundation.FileHandle
 import SwiftSyntax; import Foundation
+import/*comment*/Foundation
+return/*comment*/FileHandle.standardOutput
 import FoundationEssentials
 `;
     const findings = checkPortabilitySource(source, 'Imports.swift');
-    // Line 5 hits both import Foundation and FileHandle; lines 2, 3, 4, 6 each hit import Foundation.
+    // Line 6 hits both import Foundation and FileHandle; lines 2, 3, 4, 5, 7, 8 hit import Foundation;
+    // line 9 hits FileHandle.
     assert.deepEqual(
       findings.map((f) => f.line),
-      [2, 3, 4, 5, 5, 6]
+      [2, 3, 4, 5, 6, 6, 7, 8, 9]
     );
   });
 });
