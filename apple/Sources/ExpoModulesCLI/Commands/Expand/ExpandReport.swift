@@ -76,6 +76,10 @@ public struct ExpansionDiagnostic: Codable, Equatable, Sendable {
   /// diagnostic is equal to itself after a JSON round trip.
   public var fixItEdits: [[ExpansionEdit]] = []
 
+  /// The UTF-8 byte offset of the diagnostic in the original file, for exact `--symbol` range
+  /// filtering. Not part of the JSON report, nor of equality.
+  var utf8Offset: Int? = nil
+
   private enum CodingKeys: String, CodingKey {
     case severity, message, line, column, notes, fixIts
   }
