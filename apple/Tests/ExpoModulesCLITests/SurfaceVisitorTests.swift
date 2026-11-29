@@ -2373,6 +2373,64 @@ struct RefResolutionTests {
   }
 
   @Test
+  func `A platform-scoped @ViewProps(extending:) shadowing a cross-platform base drops the shadowed base member`()
+    throws
+  {
+    let surface = try resolvedSurface(
+      """
+      @ViewProps
+      struct BaseProps {
+        var title: String = ""
+        var count: Int = 0
+        var onChange: (String) -> Void
+        var onReady: () -> Void
+      }
+
+      #if os(iOS)
+      @ViewProps(extending: BaseProps.self)
+      struct IOSProps {
+        var title: Int = 1
+        var onChange: (Int) -> Void
+      }
+
+      @ExpoView<IOSProps>
+      final class IOSView: ExpoNativeView {}
+      #endif
+
+      #if os(iOS)
+      @ViewProps(extending: BaseProps.self)
+      struct PartialProps {
+        var title: Int = 1
+      }
+      #elseif os(macOS)
+      @ViewProps(extending: BaseProps.self)
+      struct PartialProps {}
+      #endif
+
+      #if os(iOS) || os(macOS)
+      @ExpoView<PartialProps>
+      final class PartialView: ExpoNativeView {}
+      #endif
+      """
+    )
+
+    let byName = Dictionary(uniqueKeysWithValues: surface.views.map { ($0.name, $0) })
+    let iosView = try #require(byName["IOSView"])
+    #expect(iosView.props?.map(\.name) == ["title", "count"])
+    #expect(iosView.props?.first?.type == .primitive(name: "Int", jsType: .number))
+    #expect(iosView.events?.map(\.name) == ["onChange", "onReady"])
+    #expect(iosView.events?.first?.payload == .primitive(name: "Int", jsType: .number))
+
+    let partialView = try #require(byName["PartialView"])
+    let partialTitles = try #require(partialView.props?.filter { $0.name == "title" })
+    #expect(partialTitles.count == 2)
+    #expect(partialTitles[0].type == .primitive(name: "Int", jsType: .number))
+    #expect(partialTitles[0].platforms.map(\.name) == ["iOS"])
+    #expect(partialTitles[1].type == .primitive(name: "String", jsType: .string))
+    #expect(partialTitles[1].platforms.map(\.name) == ["macOS"])
+  }
+
+  @Test
   func `Swift.Optional is recognized as optional in records, @JS parameters, and @ViewProps events`() throws {
     let scanned = surface(
       """

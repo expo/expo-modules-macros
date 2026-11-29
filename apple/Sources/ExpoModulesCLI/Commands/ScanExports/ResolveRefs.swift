@@ -365,7 +365,7 @@ private func viewPropsMembers(
         prop.platforms.removeAll { !extendingPlatforms.contains($0.name) }
       }
       if let shadowed = shadowedPropPlatforms[prop.name] {
-        prop.platforms.removeAll { shadowed.contains($0.name) }
+        prop.platforms.removeAll { shadowed.contains($0.name) || !extendingPlatforms.contains($0.name) }
       }
       guard !prop.platforms.isEmpty else {
         continue
@@ -378,7 +378,7 @@ private func viewPropsMembers(
         event.platforms.removeAll { !extendingPlatforms.contains($0.name) }
       }
       if let shadowed = shadowedEventPlatforms[event.name] {
-        event.platforms.removeAll { shadowed.contains($0.name) }
+        event.platforms.removeAll { shadowed.contains($0.name) || !extendingPlatforms.contains($0.name) }
       }
       guard !event.platforms.isEmpty else {
         continue
