@@ -205,7 +205,7 @@ struct JSNameLiteralTests {
   }
 
   @Test
-  func `Implicit member calls other than .withAsync are diagnosed as non-literal JS names`() {
+  func `Implicit member expressions other than known JSOptions are diagnosed as non-literal JS names`() {
     assertExpansion(
       """
       @SharedObject
@@ -215,6 +215,12 @@ struct JSNameLiteralTests {
 
         @JS(.init("custom"))
         func load() -> Int { 0 }
+
+        @JS(.customName)
+        func save() -> Int { 0 }
+
+        @JS(.none)
+        func clear() -> Int { 0 }
       }
       """,
       expandedSource: """
@@ -223,6 +229,10 @@ struct JSNameLiteralTests {
           init() {}
           @JavaScriptActor
           func load() -> Int { 0 }
+          @JavaScriptActor
+          func save() -> Int { 0 }
+          @JavaScriptActor
+          func clear() -> Int { 0 }
 
           nonisolated public override class var _jsName: String {
             "Store"
@@ -244,6 +254,22 @@ struct JSNameLiteralTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "load", received: arguments.count, required: 0, maximum: 0))
               }
               let value = _self.load()
+              try Int.encode(value, into: result, in: runtime)
+            }
+            prototype.setProperty("save") { (this: borrowing JavaScriptUnownedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let _self = try SharedObject.native(from: this.asObject(in: runtime), as: Store.self)
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "save", received: arguments.count, required: 0, maximum: 0))
+              }
+              let value = _self.save()
+              try Int.encode(value, into: result, in: runtime)
+            }
+            prototype.setProperty("clear") { (this: borrowing JavaScriptUnownedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let _self = try SharedObject.native(from: this.asObject(in: runtime), as: Store.self)
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "clear", received: arguments.count, required: 0, maximum: 0))
+              }
+              let value = _self.clear()
               try Int.encode(value, into: result, in: runtime)
             }
           }
@@ -273,6 +299,13 @@ struct JSNameLiteralTests {
           message:
             "@JS name must be a string literal without interpolation: the macro reads the JavaScript name from the source, so it can't be a variable, a constant or an interpolated string",
           line: 6,
+          column: 7,
+          severity: .error
+        ),
+        DiagnosticSpec(
+          message:
+            "@JS name must be a string literal without interpolation: the macro reads the JavaScript name from the source, so it can't be a variable, a constant or an interpolated string",
+          line: 9,
           column: 7,
           severity: .error
         ),

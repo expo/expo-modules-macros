@@ -469,7 +469,8 @@ final class SurfaceVisitor: SyntaxVisitor {
         continue
       }
       let name = ident.identifier.identifierName
-      let type = valueTypeNode(annotation: binding.typeAnnotation?.type, initializer: binding.initializer?.value)
+      let annotation = resolvedTypeAnnotation(of: binding, in: varDecl)
+      let type = valueTypeNode(annotation: annotation, initializer: binding.initializer?.value)
       result.append(
         ExportedProperty(
           name: name,
@@ -1302,6 +1303,35 @@ private func extendedPropsType(of attribute: AttributeSyntax) -> String? {
     return nil
   }
   return String(base.trimmedDescription.filter { $0 != "`" })
+}
+
+/// The type annotation of `binding`, or the trailing type annotation shared across comma-separated
+/// uninitialized bindings in `varDecl` (`var a, b: Int`). Stops at any binding that carries an
+/// initializer, since Swift doesn't propagate a later type annotation across an initialized binding
+/// (`var a = 1, b: String`). Mirrors `resolvedTypeAnnotation(of:in:)` in the macros.
+private func resolvedTypeAnnotation(of binding: PatternBindingSyntax, in varDecl: VariableDeclSyntax) -> TypeSyntax? {
+  if let annotation = binding.typeAnnotation?.type {
+    return annotation
+  }
+  guard binding.initializer == nil else {
+    return nil
+  }
+  var seen = false
+  for candidate in varDecl.bindings {
+    if !seen {
+      if candidate.id == binding.id {
+        seen = true
+      }
+      continue
+    }
+    if let annotation = candidate.typeAnnotation?.type {
+      return annotation
+    }
+    if candidate.initializer != nil {
+      return nil
+    }
+  }
+  return nil
 }
 
 /// The node for a property/field value type: the annotation, else the literal default's inferred

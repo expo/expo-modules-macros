@@ -309,6 +309,10 @@ private func diagnoseOpaqueSomeTypes(
   return diagnosed
 }
 
+/// Member names accepted as an implicit-base member expression in `@JS`'s first argument position
+/// (known `JSOptions` cases plus `Optional.none`, which behaves like `nil`).
+private let knownJSOptionMembers: Set<String> = ["concurrent", "cached", "none"]
+
 /// Reports a non-literal JS name argument on `@JS(...)` (such as a variable, constant, or interpolated
 /// string), and any custom JS name on a `@JS` initializer (constructors always use the class's name).
 private func diagnoseNameArgument(
@@ -327,7 +331,8 @@ private func diagnoseNameArgument(
     return
   }
   if let member = expression.as(MemberAccessExprSyntax.self),
-    isOptionBase(member.base, optionType: "JSOptions")
+    isOptionBase(member.base, optionType: "JSOptions"),
+    member.base != nil || knownJSOptionMembers.contains(member.declName.baseName.text)
   {
     return
   }

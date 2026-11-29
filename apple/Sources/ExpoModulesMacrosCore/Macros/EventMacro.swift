@@ -258,6 +258,10 @@ private func validatedEvent(
   )
 }
 
+/// Member names accepted as an implicit-base member expression in `@Event`'s first argument position
+/// (known `EventOptions` cases plus `Optional.none`, which behaves like `nil`).
+private let knownEventOptionMembers: Set<String> = ["inline", "blocking", "none"]
+
 /// Throws if the first unlabeled argument of `@Event(...)` is a non-literal event name (such as a
 /// variable, constant, or interpolated string) rather than a plain string literal, `nil`, or an
 /// `EventOptions` value.
@@ -279,7 +283,8 @@ private func validateEventNameArgument(of node: AttributeSyntax) throws {
     return
   }
   if let member = expression.as(MemberAccessExprSyntax.self),
-    isOptionBase(member.base, optionType: "EventOptions")
+    isOptionBase(member.base, optionType: "EventOptions"),
+    member.base != nil || knownEventOptionMembers.contains(member.declName.baseName.text)
   {
     return
   }

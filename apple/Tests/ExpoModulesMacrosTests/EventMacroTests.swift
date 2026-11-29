@@ -1158,12 +1158,15 @@ struct EventMacroTests {
         var onFirst: () -> Void
         @Event(Constants.inline)
         var onSecond: () -> Void
+        @Event(.customName)
+        var onThird: () -> Void
       }
       """,
       expandedSource: """
         class MyModule: Module {
           var onFirst: () -> Void
           var onSecond: () -> Void
+          var onThird: () -> Void
         }
         """,
       diagnostics: [
@@ -1177,6 +1180,12 @@ struct EventMacroTests {
           message:
             "@Event name must be a string literal without interpolation: the macro reads the event name from the source, so it can't be a variable, a constant or an interpolated string",
           line: 4,
+          column: 10
+        ),
+        DiagnosticSpec(
+          message:
+            "@Event name must be a string literal without interpolation: the macro reads the event name from the source, so it can't be a variable, a constant or an interpolated string",
+          line: 6,
           column: 10
         ),
       ]

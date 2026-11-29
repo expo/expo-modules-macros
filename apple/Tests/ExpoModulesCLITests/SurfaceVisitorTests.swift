@@ -1992,6 +1992,12 @@ struct BacktickedNameTests {
         @JS
         var delta = -1
 
+        @JS
+        var first, second: Int
+
+        @JS
+        var inferred = 1, typed: String
+
         @JS(OtherOptions.cached)
         var notCached: Int = 0
 
@@ -2032,6 +2038,11 @@ struct BacktickedNameTests {
     let properties = Dictionary(uniqueKeysWithValues: (module?.properties ?? []).map { ($0.name, $0) })
     #expect(properties["delta"]?.type == .primitive(name: "Int", jsType: .number))
     #expect(properties["delta"]?.isSettable == true)
+    #expect(properties["first"]?.type == .primitive(name: "Int", jsType: .number))
+    #expect(properties["first"]?.isSettable == true)
+    #expect(properties["second"]?.type == .primitive(name: "Int", jsType: .number))
+    #expect(properties["inferred"]?.type == .primitive(name: "Int", jsType: .number))
+    #expect(properties["typed"]?.type == .primitive(name: "String", jsType: .string))
     #expect(properties["notCached"]?.isSettable == true)
     #expect(properties["cached"]?.isSettable == false)
 
