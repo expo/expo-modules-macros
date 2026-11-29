@@ -123,6 +123,11 @@ public final class KitchenSinkModule {
     return [1, 2, 3]
   }
 
+  @JS(symbol: .asyncIterator)
+  public func iterateAsync() async -> [Int] {
+    return [1, 2, 3]
+  }
+
   @JS(symbol: "app.token")
   public var appToken: String {
     return "tok"

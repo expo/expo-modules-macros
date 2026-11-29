@@ -609,7 +609,7 @@ func checkModules() throws -> [String] {
   expect(object.storage.lazyProperties, ["lazyLabel", "cachedVersion"], "KitchenSinkModule lazyProperties")
   expect(
     object.storage.boundSymbols,
-    ["Symbol.iterator", "Symbol.for(app.token)", "Symbol.toStringTag"],
+    ["Symbol.iterator", "Symbol.asyncIterator", "Symbol.for(app.token)", "Symbol.toStringTag"],
     "KitchenSinkModule boundSymbols"
   )
 
