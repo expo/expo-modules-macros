@@ -2548,7 +2548,7 @@ struct ExpoModuleClassesTests {
   }
 
   @Test
-  func `Static functions named name and length redefine the constructor property before binding`() {
+  func `Static functions named name, length, arguments, and caller redefine the constructor property before binding`() {
     assertExpansion(
       """
       @SharedObject
@@ -2558,6 +2558,12 @@ struct ExpoModuleClassesTests {
 
         @JS
         static func length() -> Int { 1 }
+
+        @JS
+        static func arguments() -> [String] { [] }
+
+        @JS
+        static func caller() -> String { "" }
       }
       """,
       expandedSource: """
@@ -2566,6 +2572,10 @@ struct ExpoModuleClassesTests {
           static func name() -> String { "metric" }
           @JavaScriptActor
           static func length() -> Int { 1 }
+          @JavaScriptActor
+          static func arguments() -> [String] { [] }
+          @JavaScriptActor
+          static func caller() -> String { "" }
 
           nonisolated public override class var _jsName: String {
             "Metric"
@@ -2600,6 +2610,22 @@ struct ExpoModuleClassesTests {
               }
               let value = Metric.length()
               try Int.encode(value, into: result, in: runtime)
+            }
+            constructor.defineProperty("arguments", descriptor: .init(configurable: true, enumerable: true, writable: true))
+            constructor.setProperty("arguments") { (this: borrowing JavaScriptUnownedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "arguments", received: arguments.count, required: 0, maximum: 0))
+              }
+              let value = Metric.arguments()
+              try [String].encode(value, into: result, in: runtime)
+            }
+            constructor.defineProperty("caller", descriptor: .init(configurable: true, enumerable: true, writable: true))
+            constructor.setProperty("caller") { (this: borrowing JavaScriptUnownedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "caller", received: arguments.count, required: 0, maximum: 0))
+              }
+              let value = Metric.caller()
+              try String.encode(value, into: result, in: runtime)
             }
           }
         }

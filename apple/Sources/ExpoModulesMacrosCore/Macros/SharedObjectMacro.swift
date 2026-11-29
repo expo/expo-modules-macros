@@ -42,7 +42,7 @@ public struct SharedObjectMacro: MemberMacro {
     }
     // `@JSClass` adds nothing to a class with this macro, so this one reports the class.
     if let jsClassAttribute = classDecl.attributes.firstAttribute(named: "JSClass") {
-      throw DiagnosticsError(diagnostics: [bothMacrosDiagnostic(for: jsClassAttribute, in: classDecl)])
+      throw DiagnosticsError(diagnostics: [bothMacrosDiagnostic(for: jsClassAttribute)])
     }
     diagnoseNonPublicClass(
       classDecl,
@@ -172,7 +172,7 @@ private func missingBaseClassDiagnostic(for classDecl: ClassDeclSyntax) -> Diagn
 }
 
 /// The error for a class with both `@SharedObject` and `@JSClass`, with a fix-it that removes `@JSClass`.
-private func bothMacrosDiagnostic(for attribute: AttributeSyntax, in classDecl: ClassDeclSyntax) -> Diagnostic {
+private func bothMacrosDiagnostic(for attribute: AttributeSyntax) -> Diagnostic {
   let fixIt = FixIt(
     message: SharedObjectFixItMessage("Remove '@JSClass'", id: "sharedobject-remove-jsclass"),
     changes: removalChanges(of: attribute)

@@ -1176,4 +1176,67 @@ struct JSClassMacroTests {
         """
     )
   }
+
+  @Test
+  func `Removing @JSClass from a swiftc-detached indented slice preserves outer indentation`() throws {
+    let prefix = "enum Outer {\n  "
+    let slice = "@JSClass\n  @SharedObject\n  public final class Cache: SharedObject {}"
+    let suffix = "\n}"
+    let tree = Parser.parse(source: slice)
+    let classDecl = try #require(tree.statements.first?.item.as(ClassDeclSyntax.self))
+    let sharedObjectAttr = try #require(
+      classDecl.attributes.compactMap { $0.as(AttributeSyntax.self) }.last
+    )
+    let context = BasicMacroExpansionContext(
+      sourceFiles: [tree: .init(moduleName: "Test", fullFilePath: "Cache.swift")]
+    )
+    do {
+      _ = try SharedObjectMacro.expansion(
+        of: sharedObjectAttr,
+        providingMembersOf: classDecl,
+        conformingTo: [],
+        in: context
+      )
+      Issue.record("Expected SharedObjectMacro to throw a diagnostic when combined with @JSClass")
+    } catch let error as DiagnosticsError {
+      let diagnostic = try #require(error.diagnostics.first)
+      let fixIt = try #require(diagnostic.fixIts.first)
+      #expect(fixIt.message.message == "Remove '@JSClass'")
+      let edit = try #require(fixIt.edits.first)
+      var bytes = Array(slice.utf8)
+      bytes.replaceSubrange(
+        edit.range.lowerBound.utf8Offset..<edit.range.upperBound.utf8Offset,
+        with: Array(edit.replacement.utf8)
+      )
+      let fullFixed = prefix + String(decoding: bytes, as: UTF8.self) + suffix
+      #expect(
+        fullFixed == """
+          enum Outer {
+            @SharedObject
+            public final class Cache: SharedObject {}
+          }
+          """
+      )
+    }
+  }
+
+  @Test
+  func `Removing @JS from a detached slice before synthesized @JavaScriptActor stays within @JS bounds`() throws {
+    let slice = "@JS\n@JavaScriptActor\npublic init() {}"
+    let tree = Parser.parse(source: slice)
+    let initDecl = try #require(tree.statements.first?.item.as(InitializerDeclSyntax.self))
+    let jsAttribute = try #require(initDecl.attributes.first?.as(AttributeSyntax.self))
+    let classTree = Parser.parse(source: "@ExpoModule\npublic final class MyModule: Module {}")
+    let classDecl = try #require(classTree.statements.first?.item.as(ClassDeclSyntax.self))
+    let context = BasicMacroExpansionContext(
+      lexicalContext: [Syntax(classDecl)],
+      sourceFiles: [tree: .init(moduleName: "Test", fullFilePath: "MyModule.swift")]
+    )
+    _ = try JSMacro.expansion(of: jsAttribute, providingPeersOf: initDecl, in: context)
+    let diagnostic = try #require(context.diagnostics.first)
+    let fixIt = try #require(diagnostic.fixIts.first)
+    let edit = try #require(fixIt.edits.first)
+    // Edit must not extend into `@JavaScriptActor`'s trivia.
+    #expect(edit.range.upperBound <= jsAttribute.endPosition)
+  }
 }

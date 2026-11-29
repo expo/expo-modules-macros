@@ -33,8 +33,10 @@ internal func removalChanges(of element: some SyntaxProtocol) -> [FixIt.Change] 
   } else if !isFollowedByLineBreak(element, next: next) {
     let spacesAfter = element.trailingTrivia.pieces.prefix(while: isSpace).reduce(0) { $0 + $1.sourceLength.utf8Length }
     range = textStart..<textEnd.advanced(by: spacesAfter)
-  } else if atStartOfFirstLine, let lineBreakEnd = firstLineBreakEnd(after: element, next: next) {
-    range = element.position..<lineBreakEnd
+  } else if atStartOfFirstLine, !mayBeAddedAttribute(next),
+    let lineBreakEnd = firstLineBreakAndIndentEnd(after: element, next: next)
+  {
+    range = textStart..<lineBreakEnd
   } else if let lineBreak = lineBreak(before: element, after: previousTrivia),
     !(endsWithLineComment(lineBreak.triviaBefore) && mayBeAddedAttribute(next))
   {
@@ -43,6 +45,21 @@ internal func removalChanges(of element: some SyntaxProtocol) -> [FixIt.Change] 
     range = withSpacesBefore
   }
   return [.replaceText(range: range, with: "", in: Syntax(element))]
+}
+
+/// True when `element` is separated by a line break from the next token written in the original
+/// source, stepping past attributes that `@ExpoModule` or `@SharedObject` may have added right after
+/// it (whose trailing trivia carries the original trivia after `element`).
+internal func isSeparatedByNewlineFromNextOriginalToken(_ element: some SyntaxProtocol) -> Bool {
+  var current = element.lastToken(viewMode: .sourceAccurate)?.nextToken(viewMode: .sourceAccurate)
+  var trailing = element.trailingTrivia
+  while let token = current, mayBeAddedAttribute(token),
+    let attribute = token.parent?.as(AttributeSyntax.self)
+  {
+    trailing = attribute.trailingTrivia
+    current = attribute.lastToken(viewMode: .sourceAccurate)?.nextToken(viewMode: .sourceAccurate)
+  }
+  return (trailing + (current?.leadingTrivia ?? [])).contains(where: \.isNewline)
 }
 
 /// The attributes that `@ExpoModule` and `@SharedObject` add to their members.
@@ -77,28 +94,40 @@ private func isFollowedByLineBreak(_ element: some SyntaxProtocol, next: TokenSy
   return (element.trailingTrivia + nextTrivia).pieces.first { !isSpace($0) }?.isNewline ?? false
 }
 
-/// The position immediately after the first line break following `element` (consuming only one line
-/// break from a run of newlines), or `nil` when no line break immediately follows `element`.
-private func firstLineBreakEnd(after element: some SyntaxProtocol, next: TokenSyntax?) -> AbsolutePosition? {
-  let nextTrivia = next?.leadingTrivia ?? []
+/// The position after the first line break following `element` and any leading spaces/tabs on that
+/// next line, or `nil` when no line break immediately follows `element`. Consuming the next line's
+/// indentation together with the line break ensures that removing a line-1 attribute from a
+/// `swiftc`-detached indented slice (where `element.position` begins after the outer indentation)
+/// keeps the following token aligned at the same indentation instead of doubling it.
+private func firstLineBreakAndIndentEnd(after element: some SyntaxProtocol, next: TokenSyntax?) -> AbsolutePosition? {
+  let pieces = Array((element.trailingTrivia + (next?.leadingTrivia ?? [])).pieces)
   var offset = 0
-  for piece in (element.trailingTrivia + nextTrivia).pieces {
-    if isSpace(piece) {
-      offset += piece.sourceLength.utf8Length
-      continue
-    }
-    guard piece.isNewline else {
-      return nil
-    }
-    let singleBreakLength: Int
-    if case .carriageReturnLineFeeds = piece {
-      singleBreakLength = 2
-    } else {
-      singleBreakLength = 1
-    }
-    return element.endPositionBeforeTrailingTrivia.advanced(by: offset + singleBreakLength)
+  var index = 0
+  while index < pieces.count && isSpace(pieces[index]) {
+    offset += pieces[index].sourceLength.utf8Length
+    index += 1
   }
-  return nil
+  guard index < pieces.count, pieces[index].isNewline else {
+    return nil
+  }
+  let newlinePiece = pieces[index]
+  let singleBreakLength: Int
+  if case .carriageReturnLineFeeds = newlinePiece {
+    singleBreakLength = 2
+  } else {
+    singleBreakLength = 1
+  }
+  offset += singleBreakLength
+  // Only consume horizontal indentation on the next line when the newline piece contained a single
+  // line break (a multi-newline run means the next line is blank).
+  if newlinePiece.sourceLength.utf8Length == singleBreakLength {
+    index += 1
+    while index < pieces.count && isSpace(pieces[index]) {
+      offset += pieces[index].sourceLength.utf8Length
+      index += 1
+    }
+  }
+  return element.endPositionBeforeTrailingTrivia.advanced(by: offset)
 }
 
 /// The line break right before the element, when only spaces come between them: the position to

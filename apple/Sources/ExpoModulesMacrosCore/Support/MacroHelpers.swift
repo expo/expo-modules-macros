@@ -793,18 +793,64 @@ extension AttributeListSyntax {
 
 /// A type spelled so it's valid in expression or metatype position (before `.decode`/`.encode`/`.self`).
 /// Implicitly-unwrapped optionals (`T!`, `(T!)`) are only allowed in type-annotation position, so they
-/// are rewritten to `T?`. Existential (`any P`) and protocol composition (`A & B`) types need
-/// parentheses before a member access or `.self`. Other type spellings pass through unchanged.
+/// are rewritten to `T?`. Wildcard-labeled single-element parentheses (`(_: T)`, `(_: T)?`) are
+/// illegal in expression position and are unwrapped. Existential (`any P`) and protocol composition
+/// (`A & B`) types need parentheses before a member access or `.self`. Other type spellings pass
+/// through unchanged.
 internal func expressionType(_ type: String) -> String {
   let parsed = TypeSyntax(stringLiteral: type)
   let inner = withoutParentheses(parsed)
   if let implicitlyUnwrapped = inner.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
-    return "\(implicitlyUnwrapped.wrappedType.trimmedDescription)?"
+    return "\(optionalOperandType(implicitlyUnwrapped.wrappedType))?"
   }
-  if parsed.is(SomeOrAnyTypeSyntax.self) || parsed.is(CompositionTypeSyntax.self) {
-    return "(\(type))"
+  if let optional = inner.as(OptionalTypeSyntax.self), containsWildcardParenLabel(optional.wrappedType) {
+    return "\(optionalOperandType(optional.wrappedType))?"
+  }
+  if inner.is(SomeOrAnyTypeSyntax.self) || inner.is(CompositionTypeSyntax.self) || inner.is(FunctionTypeSyntax.self) {
+    return "(\(inner.trimmedDescription))"
+  }
+  if containsWildcardParenLabel(parsed) {
+    return inner.trimmedDescription
   }
   return type
+}
+
+/// Formats `type` so a trailing `?` attaches to the whole type and no wildcard-labeled single-element
+/// parentheses (`(_: T)`) or implicitly-unwrapped optionals (`T!`) remain.
+private func optionalOperandType(_ type: TypeSyntax) -> String {
+  let unwrapped = withoutParentheses(type)
+  if let implicitlyUnwrapped = unwrapped.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
+    return "\(optionalOperandType(implicitlyUnwrapped.wrappedType))?"
+  }
+  if let optional = unwrapped.as(OptionalTypeSyntax.self) {
+    return "\(optionalOperandType(optional.wrappedType))?"
+  }
+  if unwrapped.is(SomeOrAnyTypeSyntax.self) || unwrapped.is(CompositionTypeSyntax.self)
+    || unwrapped.is(FunctionTypeSyntax.self)
+  {
+    return "(\(unwrapped.trimmedDescription))"
+  }
+  return unwrapped.trimmedDescription
+}
+
+/// True when `type` has any enclosing single-element parenthesized layer written with a wildcard
+/// label (`(_: T)`), directly or beneath trailing optionals (`(_: T)?`, `(_: T)!`).
+private func containsWildcardParenLabel(_ type: TypeSyntax) -> Bool {
+  if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1, let only = tuple.elements.first,
+    only.firstName == nil || only.firstName?.tokenKind == .wildcard
+  {
+    if only.firstName?.tokenKind == .wildcard {
+      return true
+    }
+    return containsWildcardParenLabel(only.type)
+  }
+  if let optional = type.as(OptionalTypeSyntax.self) {
+    return containsWildcardParenLabel(optional.wrappedType)
+  }
+  if let implicitlyUnwrapped = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
+    return containsWildcardParenLabel(implicitlyUnwrapped.wrappedType)
+  }
+  return false
 }
 
 /// The decode expression for a boundary type read from `valueExpression` (a `JavaScriptUnownedValue`),

@@ -211,15 +211,13 @@ private func diagnosePlacement(
     let classDecl = context.lexicalContext.first?.as(ClassDeclSyntax.self),
     classDecl.attributes.firstAttribute(named: "ExpoModule") != nil
   {
-    let firstDeclToken = initDecl.modifiers.first?.firstToken(viewMode: .sourceAccurate) ?? initDecl.initKeyword
-    let separatedByNewline = (initDecl.attributes.trailingTrivia + firstDeclToken.leadingTrivia)
-      .contains(where: \.isNewline)
+    let jsAttribute = initDecl.attributes.firstAttribute(named: "JS") ?? node
     let fixIts =
-      separatedByNewline
+      isSeparatedByNewlineFromNextOriginalToken(jsAttribute)
       ? [
         FixIt(
           message: JSFixItMessage("Remove '@JS'", id: "js-remove-attribute"),
-          changes: removalChanges(of: initDecl.attributes.firstAttribute(named: "JS") ?? node)
+          changes: removalChanges(of: jsAttribute)
         )
       ]
       : []
@@ -335,7 +333,8 @@ private func diagnoseNameArgument(
   }
   if let call = expression.as(FunctionCallExprSyntax.self),
     let member = call.calledExpression.as(MemberAccessExprSyntax.self),
-    isOptionBase(member.base, optionType: "JSOptions")
+    isOptionBase(member.base, optionType: "JSOptions"),
+    member.declName.baseName.text == "withAsync"
   {
     return
   }

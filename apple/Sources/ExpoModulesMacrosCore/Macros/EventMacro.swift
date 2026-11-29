@@ -341,7 +341,7 @@ private func conflictingOptionsDiagnostic(in node: AttributeSyntax) -> Diagnosti
     id: "event-conflicting-options"
   )
   guard let arguments = node.arguments?.as(LabeledExprListSyntax.self),
-    let index = arguments.lastIndex(where: { isDispatchOption($0.expression) }),
+    let index = arguments.lastIndex(where: { $0.label == nil && isDispatchOption($0.expression) }),
     let optionName = arguments[index].expression.as(MemberAccessExprSyntax.self)?.declName.baseName.text
   else {
     return DiagnosticsError(diagnostics: [Diagnostic(node: node, message: message)])
@@ -446,16 +446,15 @@ private func letBindingDiagnostic(for varDecl: VariableDeclSyntax) -> Diagnostic
 /// is exposed to JavaScript through `addListener`, so `@JS` has nothing to add. Removing it also
 /// removes the error `@JS` reports for a property with a closure type.
 private func jsAttributeDiagnostic(for attribute: AttributeSyntax) -> DiagnosticsError {
-  let changes = removalChanges(of: attribute)
-  let fixIts =
-    changes.isEmpty
-    ? []
-    : [FixIt(message: EventFixItMessage("Remove '@JS'", id: "event-remove-js"), changes: changes)]
+  let fixIt = FixIt(
+    message: EventFixItMessage("Remove '@JS'", id: "event-remove-js"),
+    changes: removalChanges(of: attribute)
+  )
   let message = EventDiagnosticMessage(
     "@Event and @JS can't be combined on the same property: an event is exposed to JavaScript on its own. Remove @JS",
     id: "event-with-js"
   )
-  return DiagnosticsError(diagnostics: [Diagnostic(node: attribute, message: message, fixIts: fixIts)])
+  return DiagnosticsError(diagnostics: [Diagnostic(node: attribute, message: message, fixIts: [fixIt])])
 }
 
 /// The error for `@Event static var` or `@Event class var`, attached to the modifier and carrying a

@@ -44,15 +44,19 @@ internal enum JSMemberKey: Hashable {
     return name == "hasInstance" || name == "toStringTag"
   }
 
-  /// True for a property name that every JavaScript constructor function holds as a non-writable,
-  /// configurable own data property (`name` and `length`). Assigning with `setProperty` fails on a
-  /// non-writable property, so a static `@JS` function under such a name is redefined as writable
-  /// with `defineProperty` before it is bound.
+  /// True for a property name that a JavaScript constructor function cannot overwrite via `[[Set]]`
+  /// (`setProperty`):
+  /// - `name` and `length`, non-writable, configurable own data properties on every function;
+  /// - `arguments` and `caller`, restricted accessor properties on `Function.prototype` whose setter
+  ///   always throws a `TypeError`.
+  ///
+  /// A static `@JS` function under such a name is redefined as a writable own data property with
+  /// `defineProperty` before it is bound.
   var isConstructorReadOnly: Bool {
     guard case .name(let name) = self else {
       return false
     }
-    return name == "name" || name == "length"
+    return name == "name" || name == "length" || name == "arguments" || name == "caller"
   }
 
   /// How diagnostics name the key, as JavaScript code would write it: `name`, `Symbol.iterator` or

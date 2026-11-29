@@ -4780,13 +4780,13 @@ struct ExpoModuleMacroTests {
             let onTapDescriptor = runtime.createObject()
             onTapDescriptor.setProperty("enumerable", value: true)
             onTapDescriptor.setProperty("get") { [self] (this: borrowing JavaScriptUnownedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
-              try () -> Void.encode(self.onTap, into: result, in: runtime)
+              try (() -> Void).encode(self.onTap, into: result, in: runtime)
             }
             onTapDescriptor.setProperty("set") { [self] (this: borrowing JavaScriptUnownedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
               guard arguments.count >= 1 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "onTap", received: arguments.count, required: 1, maximum: 1))
               }
-              self.onTap = try () -> Void.decode(arguments.unownedValue(at: 0), in: runtime)
+              self.onTap = try (() -> Void).decode(arguments.unownedValue(at: 0), in: runtime)
             }
             object.defineProperty("onTap", descriptor: onTapDescriptor)
           }
@@ -5253,11 +5253,32 @@ struct ExpoModuleMacroTests {
   }
 
   @Test
-  func `Generic specializations in classes:, #if appContext, and Module & Sendable composition are handled`() {
+  func `Generic specializations in classes: and Module & Sendable composition are handled`() {
     assertExpansion(
       """
       @ExpoModule(classes: [GenericBox<Int>.self])
       public final class MyModule: Module & Sendable {
+      }
+      """,
+      expandedSource: """
+        public final class MyModule: Module & Sendable {
+
+          nonisolated public static let _jsName = "MyModule"
+
+          nonisolated public static var _classTypes: [any AnyJavaScriptClass.Type] {
+            [GenericBox<Int>.self as any AnyJavaScriptClass.Type]
+          }
+        }
+        """
+    )
+  }
+
+  @Test
+  func `Standalone @ExpoModule detects appContext and init(appContext:) inside #if`() {
+    assertExpansion(
+      """
+      @ExpoModule
+      public final class MyModule {
         #if DEBUG
         public weak var appContext: AppContext?
         public required init(appContext: AppContext) { self.appContext = appContext }
@@ -5265,17 +5286,16 @@ struct ExpoModuleMacroTests {
       }
       """,
       expandedSource: """
-        public final class MyModule: Module & Sendable {
+        public final class MyModule {
           #if DEBUG
           public weak var appContext: AppContext?
           public required init(appContext: AppContext) { self.appContext = appContext }
           #endif
 
           nonisolated public static let _jsName = "MyModule"
+        }
 
-          nonisolated public static var _classTypes: [any AnyJavaScriptClass.Type] {
-            [GenericBox<Int>.self as any AnyJavaScriptClass.Type]
-          }
+        extension MyModule: nonisolated AnyModule {
         }
         """
     )
@@ -5449,6 +5469,88 @@ struct ExpoModuleMacroTests {
           // Keep this comment
 
           public init(value: CustomType) {}
+        }
+        """
+    )
+  }
+
+  @Test
+  func `@JS on a module initializer above another attribute on the same line as init offers a fix-it`() {
+    assertExpansion(
+      """
+      @ExpoModule
+      public final class MyModule: Module {
+        @JS
+        @MainActor init() {}
+      }
+      """,
+      expandedSource: """
+        public final class MyModule: Module {
+          @MainActor init() {}
+
+          nonisolated public static let _jsName = "MyModule"
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "@JS on an initializer of an @ExpoModule class isn't bound to JavaScript: JavaScript doesn't construct a module, it gets the instance that the app context creates. Remove @JS, or construct a @JSClass or @SharedObject class from JavaScript instead",
+          line: 3,
+          column: 3,
+          severity: .error,
+          fixIts: [FixItSpec(message: "Remove '@JS'")]
+        )
+      ],
+      fixedSource: """
+        @ExpoModule
+        public final class MyModule: Module {
+          @MainActor init() {}
+        }
+        """
+    )
+  }
+
+  @Test
+  func `Wildcard-labeled single-element wrappers are unwrapped in decode, encode, and conformance assertions`() {
+    assertExpansion(
+      """
+      @ExpoModule
+      public final class MyModule: Module {
+        @JS
+        func echo(_ a: (_: Int), _ b: (_: MyRecord)?, _ c: (_: MyRecord)!, _ d: (_: any CustomProtocol)) -> (_: Int) {
+          a
+        }
+      }
+      """,
+      expandedSource: """
+        public final class MyModule: Module {
+          @JavaScriptActor
+          func echo(_ a: (_: Int), _ b: (_: MyRecord)?, _ c: (_: MyRecord)!, _ d: (_: any CustomProtocol)) -> (_: Int) {
+            a
+          }
+
+          nonisolated public static let _jsName = "MyModule"
+
+          @JavaScriptActor
+          public func _decorateModule(object: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            object.setProperty("echo") { [self] (this: borrowing JavaScriptUnownedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              guard arguments.count == 4 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "echo", received: arguments.count, required: 4, maximum: 4))
+              }
+              let arg0 = try Int.decode(arguments.unownedValue(at: 0), in: runtime)
+              let arg1 = try MyRecord?.decode(arguments.unownedValue(at: 1), in: runtime)
+              let arg2 = try MyRecord?.decode(arguments.unownedValue(at: 2), in: runtime)
+              let arg3 = try (any CustomProtocol).decode(arguments.unownedValue(at: 3), in: runtime)
+              let value = self.echo(arg0, arg1, arg2, arg3)
+              try Int.encode(value, into: result, in: runtime)
+            }
+          }
+
+          private func _assertTypesConformance() {
+            func echo(_: (some JavaScriptDecodable & ~Copyable).Type, _: (some JavaScriptDecodable & ~Copyable).Type) {
+            }
+            echo(MyRecord.self, (any CustomProtocol).self)
+          }
         }
         """
     )

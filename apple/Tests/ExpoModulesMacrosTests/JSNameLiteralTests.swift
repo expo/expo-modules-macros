@@ -203,4 +203,80 @@ struct JSNameLiteralTests {
       ]
     )
   }
+
+  @Test
+  func `Implicit member calls other than .withAsync are diagnosed as non-literal JS names`() {
+    assertExpansion(
+      """
+      @SharedObject
+      public final class Store: SharedObject {
+        @JS(.some("custom"))
+        init() {}
+
+        @JS(.init("custom"))
+        func load() -> Int { 0 }
+      }
+      """,
+      expandedSource: """
+        public final class Store: SharedObject {
+          @JavaScriptActor
+          init() {}
+          @JavaScriptActor
+          func load() -> Int { 0 }
+
+          nonisolated public override class var _jsName: String {
+            "Store"
+          }
+
+          nonisolated public override class var _jsClassType: (any AnyJavaScriptClass.Type)? {
+            Store.self
+          }
+
+          nonisolated public override class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
+            super._jsClassType
+          }
+
+          @JavaScriptActor
+          public override class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            prototype.setProperty("load") { (this: borrowing JavaScriptUnownedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let _self = try SharedObject.native(from: this.asObject(in: runtime), as: Store.self)
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "load", received: arguments.count, required: 0, maximum: 0))
+              }
+              let value = _self.load()
+              try Int.encode(value, into: result, in: runtime)
+            }
+          }
+
+          @JavaScriptActor
+          public override class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+          }
+
+          @JavaScriptActor
+          public override class func _constructInstance(this: borrowing JavaScriptValue, arguments: borrowing JavaScriptValuesBuffer, in runtime: JavaScriptRuntime) throws -> (any AnyJavaScriptClass)? {
+            guard arguments.count == 0 else {
+              throw Exceptions.ArgumentsRangeMismatch((functionName: "Store", received: arguments.count, required: 0, maximum: 0))
+            }
+            return Store()
+          }
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "A @JS initializer can't have a custom JavaScript name: JavaScript constructs an instance with 'new', using the class's name. Rename the class with @SharedObject(\"...\") or @JSClass(\"...\") instead",
+          line: 3,
+          column: 7,
+          severity: .error
+        ),
+        DiagnosticSpec(
+          message:
+            "@JS name must be a string literal without interpolation: the macro reads the JavaScript name from the source, so it can't be a variable, a constant or an interpolated string",
+          line: 6,
+          column: 7,
+          severity: .error
+        ),
+      ]
+    )
+  }
 }
