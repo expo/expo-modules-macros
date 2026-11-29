@@ -58,21 +58,23 @@ extension Scanner {
     expander: MacroExpander,
     write: (_ source: String, _ path: String, _ original: Data) throws -> Bool = writeFixedSource
   ) -> Int32 {
-    let sources: [ExpandedSource]
+    let expandedSources: ExpandedSources
     switch expandSources(options: ExpandOptions(paths: options.paths, symbols: options.symbols), expander: expander) {
     case .success(let expanded):
-      sources = expanded
+      expandedSources = expanded
     case .failure(let error):
       writeToStandardError("error: \(error.message)\n")
       return 2
     }
 
+    let sources = expandedSources.sources
     var trees = sources.map(\.tree)
     var appliedCount = 0
     var fixedFiles = 0
     var failedFiles = 0
     for (index, item) in sources.enumerated() {
-      let otherTrees = trees.enumerated().compactMap { $0.offset == index ? nil : $0.element }
+      let otherTrees =
+        trees.enumerated().compactMap { $0.offset == index ? nil : $0.element } + expandedSources.hintTrees
       let fixed = fixSource(
         item.source,
         expanded: item.expanded,
