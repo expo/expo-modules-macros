@@ -607,12 +607,21 @@ private func offsetRange(of node: Syntax) -> ClosedRange<Int> {
   return start...end
 }
 
+/// Extracts the stable diagnostic identifier from structured Expo macro diagnostics.
+private func expoDiagnosticID(from message: any DiagnosticMessage) -> String? {
+  guard let expo = message as? any ExpoDiagnosticMessage, !expo.id.isEmpty else {
+    return nil
+  }
+  return expo.id
+}
+
 private func expansionDiagnostic(
   _ diagnostic: Diagnostic,
   location: (AbsolutePosition, Syntax) -> SourceLocation
 ) -> ExpansionDiagnostic {
   let start = location(diagnostic.position, diagnostic.node)
   return ExpansionDiagnostic(
+    id: expoDiagnosticID(from: diagnostic.diagMessage),
     severity: severity(diagnostic.diagMessage.severity),
     message: diagnostic.message,
     line: start.line,
