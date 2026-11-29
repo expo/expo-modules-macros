@@ -3781,7 +3781,6 @@ struct ScannerParityTests {
         @Event(.inline, .blocking) var onConflict: () -> Void
         @Event var onClosurePayload: (() -> Void) -> Void
         @Event var onNestedClosurePayload: ([(Int) -> Void]) -> Void
-        @Event var onVariadic: (Int...) -> Void
         @Event var onGood: (Int) -> Void
       }
       """

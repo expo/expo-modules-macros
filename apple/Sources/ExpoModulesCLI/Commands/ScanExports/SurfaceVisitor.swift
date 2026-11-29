@@ -425,9 +425,7 @@ final class SurfaceVisitor: SyntaxVisitor {
     else {
       return nil
     }
-    if let parameter = functionType.parameters.first,
-      parameter.ellipsis != nil || containsFunctionType(parameter.type)
-    {
+    if let parameter = functionType.parameters.first, containsFunctionType(parameter.type) {
       return nil
     }
     let override = stringArgument(of: attribute)

@@ -175,6 +175,22 @@ private let prunedDirectoryNames: Set<String> = [
   "Tests", "UITests", "__tests__", "__mocks__", "example", "examples", "e2e",
 ]
 
+/// The bytes of a UTF-8 byte order mark.
+let utf8ByteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
+
+/// The contents of the file at `path` as text, without a UTF-8 byte order mark, and the bytes that
+/// were read. `nil` when the file can't be read or isn't UTF-8.
+func readSource(atPath path: String) -> (source: String, contents: Data)? {
+  guard let contents = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+    return nil
+  }
+  let text = contents.starts(with: utf8ByteOrderMark) ? contents.dropFirst(utf8ByteOrderMark.count) : contents[...]
+  guard let source = String(bytes: text, encoding: .utf8) else {
+    return nil
+  }
+  return (source, contents)
+}
+
 /// The absolute path of `path` with symbolic links resolved, to tell whether two paths name the same
 /// file. A path that the directory walk returns can differ from the one passed for the same file, for
 /// example `/private/var` and `/var` on macOS.
@@ -209,7 +225,7 @@ func swiftFiles(in paths: [String]) -> [String] {
 
     if isDirectory {
       let directory = URL(fileURLWithPath: path).standardizedFileURL
-      for file in swiftFiles(inDirectory: directory, fileManager: fileManager) {
+      for file in swiftFiles(inDirectory: directory, fileManager: fileManager).sorted() {
         appendIfNew(file)
       }
     } else if path.hasSuffix(".swift") {
