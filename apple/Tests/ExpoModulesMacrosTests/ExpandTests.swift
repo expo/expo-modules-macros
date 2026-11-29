@@ -682,6 +682,30 @@ struct ExpandTests {
     #expect(!expansion.source.contains("struct Options {"))
     #expect(!expansion.source.contains("extension Options: nonisolated Record"))
   }
+
+  @Test
+  func `Includes stable diagnostic IDs for Expo macro diagnostics and omits them for syntax errors`() throws {
+    let source = """
+      @ExpoModule
+      final class MyModule: Module {
+        @JS(.concurrent)
+        func load() -> Int { 1 }
+
+        @Record
+        enum Wrong { case a }
+      }
+      """
+    let diagnostics = expandMacros(source: source, file: "f.swift", symbols: []).diagnostics
+    let byMessage = Dictionary(uniqueKeysWithValues: diagnostics.map { ($0.message, $0) })
+    #expect(diagnostics.contains { $0.id == "expomodule-class-not-public" })
+    #expect(diagnostics.contains { $0.id == "js-concurrent-requires-async" })
+    // Plain `MacroExpansionErrorMessage` has no custom Expo diagnostic ID.
+    #expect(byMessage["@Record can only be applied to a struct or class"]?.id == nil)
+
+    let syntaxDiags = expandMacros(source: "struct S {\n  func f( {}\n}\n", file: "f.swift", symbols: []).diagnostics
+    #expect(!syntaxDiags.isEmpty)
+    #expect(syntaxDiags.allSatisfy { $0.id == nil })
+  }
 }
 
 @Suite("fix")
