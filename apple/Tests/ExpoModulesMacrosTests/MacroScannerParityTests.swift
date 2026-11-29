@@ -248,6 +248,12 @@ struct MacroScannerParityTests {
 
         @Event
         var closurePayloadEvent: ((Int) -> Void) -> Void
+
+        @Event
+        var asyncEvent: () async -> Void
+
+        @Event
+        var variadicEvent: (Int...) -> Void
       }
 
       @SharedObject
@@ -270,7 +276,7 @@ struct MacroScannerParityTests {
       let errors = expandedFile.diagnostics.filter { $0.severity == .error }
       let errorIDs = errors.compactMap(\.id)
       // Every invalid construct above triggers a macro error diagnostic.
-      #expect(errors.count == 17)
+      #expect(errors.count == 19)
       #expect(errors.contains { $0.message.contains("@ExpoModule can only be applied to a class") })
       #expect(errors.contains { $0.message.contains("@SharedObject can only be applied to a class") })
       #expect(errors.contains { $0.message.contains("@ExpoView requires its props type") })
@@ -287,6 +293,8 @@ struct MacroScannerParityTests {
           "event-type-level",
           "event-conflicting-options",
           "event-closure-payload",
+          "event-async-closure",
+          "event-variadic-payload",
           "js-failable-initializer",
           "js-async-initializer",
           "js-generic-member",

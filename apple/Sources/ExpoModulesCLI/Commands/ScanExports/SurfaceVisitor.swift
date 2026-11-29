@@ -420,12 +420,15 @@ final class SurfaceVisitor: SyntaxVisitor {
       binding.initializer == nil,
       binding.accessorBlock == nil,
       let functionType = underlyingFunctionType(of: binding.typeAnnotation?.type),
+      functionType.effectSpecifiers?.asyncSpecifier == nil,
       isVoidEventReturn(functionType.returnClause.type),
       functionType.parameters.count <= 1
     else {
       return nil
     }
-    if let parameter = functionType.parameters.first, containsFunctionType(parameter.type) {
+    if let parameter = functionType.parameters.first,
+      parameter.ellipsis != nil || containsFunctionType(parameter.type)
+    {
       return nil
     }
     let override = stringArgument(of: attribute)
