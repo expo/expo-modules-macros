@@ -67,7 +67,10 @@ func declaredClassNames(in source: String) -> Set<String> {
       if cursor > start {
         names.insert(String(decoding: UnsafeBufferPointer(rebasing: bytes[start..<cursor]), as: UTF8.self))
       }
-      index = cursor
+      // Advance only past the `class` keyword rather than `cursor`: if `class` appeared inside a
+      // comment or string literal, jumping past skipped comments or an unclosed `/*` could skip a
+      // real `class` declaration that follows.
+      index = afterKeyword
     }
     return names
   }
@@ -143,6 +146,7 @@ private func skipWhitespaceAndComments(in bytes: UnsafeBufferPointer<UInt8>, fro
       bytes[cursor] == UInt8(ascii: "/"),
       bytes[cursor + 1] == UInt8(ascii: "*")
     {
+      let commentStart = cursor
       cursor += 2
       var depth = 1
       while cursor < bytes.count, depth > 0 {
@@ -161,6 +165,10 @@ private func skipWhitespaceAndComments(in bytes: UnsafeBufferPointer<UInt8>, fro
         } else {
           cursor += 1
         }
+      }
+      if depth > 0 {
+        cursor = commentStart
+        break
       }
     } else {
       break
