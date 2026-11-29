@@ -232,6 +232,36 @@ struct ExpandTests {
   }
 
   @Test
+  func `Reports #script diagnostics at their location, also in members that a class macro rebuilds`() {
+    // `@JSClass` adds `@JavaScriptActor` to the initializer and the property, so the macro system expands their
+    // `#script` in rebuilt members, which aren't in the file. The scripts have the same text, so only their members
+    // tell them apart.
+    let source = """
+      @JSClass
+      public final class Shape {
+        @JS
+        init() {
+          #script("function () {}")
+        }
+
+        @JS
+        var sides: Int = 0 {
+          didSet {
+            #script("function () {}")
+          }
+        }
+
+        func area() -> Double {
+          #script("function () {}")
+        }
+      }
+      """
+    let result = expandMacros(source: source, file: "Shape.swift", symbols: [])
+    #expect(result.diagnostics.map(\.line) == [5, 11, 16])
+    #expect(result.diagnostics.map(\.column) == [5, 7, 5])
+  }
+
+  @Test
   func `With symbols, reports only the diagnostics inside their declarations`() {
     let source = """
       @ExpoModule

@@ -100,6 +100,28 @@ internal enum JSMemberKey: Hashable {
     }
   }
 
+  /// The key argument of `JavaScriptObject.setProperty(_:value:)`, which sets a value that the generated
+  /// code already has, such as a function written in JavaScript: the string literal, or a
+  /// `JavaScriptPropNameID` of the symbol, which the generated code gets from the runtime (see
+  /// `tryPrefix`).
+  var valueKeyExpression: String {
+    return isSymbol ? "JavaScriptPropNameID(runtime, symbol: \(expression))" : expression
+  }
+
+  /// How the label of an evaluated script names the key after the name of its object, as the content of
+  /// a Swift string literal: `.name`, or the symbol in brackets, as in `functionNameLiteral`, such as
+  /// `[Symbol.iterator]` or `[app.id]`.
+  var scriptLabelSuffix: String {
+    switch self {
+    case .name(let name):
+      return ".\(name)"
+    case .wellKnownSymbol(let name):
+      return "[Symbol.\(name)]"
+    case .registeredSymbol(let key):
+      return swiftStringLiteralContent("[\(key)]")
+    }
+  }
+
   /// The key argument of `JavaScriptObject.defineLazyProperty`: the string literal, or a
   /// `JavaScriptSymbol.Shared` under the `symbol:` label, `.wellKnown(.<case>)` or `.for(<registry key>)`.
   /// The function gets the symbol from the runtime, so a statement passing a symbol needs `tryPrefix` too.

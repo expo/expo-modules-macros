@@ -16,6 +16,7 @@ public struct ProvidedMacro {
     [
       ProvidedMacro(name: "OptimizedFunction", type: OptimizedFunctionAttachedMacro.self),
       ProvidedMacro(name: "JS", type: JSMacro.self),
+      ProvidedMacro(name: "script", type: ScriptMacro.self),
       ProvidedMacro(name: "Event", type: EventMacro.self),
       ProvidedMacro(name: "ExpoModule", type: ExpoModuleMacro.self, conformances: ["AnyModule", "Sendable"]),
       ProvidedMacro(

@@ -13,7 +13,8 @@ import SwiftSyntaxMacros
 /// **peer** of the marked member, a non-conforming type produces a compile error located on the
 /// user's own `@JS` declaration rather than on the enclosing `@ExpoModule`. The assertion mechanism
 /// itself is shared (see `directionalConformanceAssertion`); `@JS` only supplies the boundary types,
-/// split by direction, that it reads off the declaration.
+/// split by direction, that it reads off the declaration. A member written in JavaScript, whose body is
+/// only `#script("...")`, gets no assertion, since nothing converts its values (see `ScriptMacro`).
 ///
 /// Usage:
 ///
@@ -85,6 +86,14 @@ public struct JSMacro: PeerMacro {
     }
     diagnoseNameArgument(of: node, on: declaration, in: context)
     diagnoseParameterSpecifiers(in: declaration, in: context)
+    // A member written in JavaScript has no native binding: nothing converts its values, and the script
+    // runs on the JavaScript thread. So the rules of native bindings don't apply, and it needs no
+    // conformance assertion. Its types only feed `scan-exports`.
+    if isScriptMember(declaration) {
+      diagnoseScriptMemberOptions(of: node, on: declaration, in: context)
+      diagnoseSymbolArgument(of: node, on: declaration, in: context)
+      return []
+    }
     diagnoseFreeFormTypes(in: declaration, in: context)
     diagnoseClosureTypes(in: declaration, in: context)
     diagnoseConcurrentOption(of: node, on: declaration, in: context)
@@ -123,12 +132,7 @@ internal func jsConformanceAssertionBodies(for declaration: some DeclSyntaxProto
 /// True when the member is declared directly in an `@ExpoModule`, `@SharedObject` or `@JSClass` class,
 /// whose macro binds it.
 private func isInBindingClass(_ context: some MacroExpansionContext) -> Bool {
-  guard let classDecl = context.lexicalContext.first?.as(ClassDeclSyntax.self) else {
-    return false
-  }
-  return classDecl.attributes.firstAttribute(named: "ExpoModule") != nil
-    || classDecl.attributes.firstAttribute(named: "SharedObject") != nil
-    || classDecl.attributes.firstAttribute(named: "JSClass") != nil
+  return isBindingClass(context.lexicalContext.first)
 }
 
 /// Reports a `@JS` attribute that no macro binds, so the member would be missing in JavaScript without
@@ -633,6 +637,70 @@ private func diagnoseCachedOption(
     id = "js-cached-requires-property"
   }
   context.diagnose(Diagnostic(node: node, message: JSDiagnosticMessage(message, id: id, severity: .error)))
+}
+
+/// Reports the options and the parameter of a native binding on a member written in JavaScript (see
+/// `isScriptMember`), where they don't apply:
+/// - `.concurrent`, since the script runs on the JavaScript thread;
+/// - `.withAsync`, since the script can return a promise itself;
+/// - `.cached`, since the binding defines the script as the getter;
+/// - a runtime parameter, since JavaScript calls the script directly and no binding passes the runtime.
+private func diagnoseScriptMemberOptions(
+  of node: AttributeSyntax,
+  on declaration: some DeclSyntaxProtocol,
+  in context: some MacroExpansionContext
+) {
+  if hasOption(node, named: "concurrent", optionType: "JSOptions") {
+    context.diagnose(
+      Diagnostic(
+        node: node,
+        message: JSDiagnosticMessage(
+          "'.concurrent' doesn't apply to a @JS member written in JavaScript: the script runs on the JavaScript thread. Remove '.concurrent'",
+          id: "script-member-concurrent",
+          severity: .error
+        )
+      )
+    )
+  }
+  if let option = asyncVariantOption(of: node) {
+    context.diagnose(
+      Diagnostic(
+        node: option,
+        message: JSDiagnosticMessage(
+          "'.withAsync' doesn't apply to a @JS function written in JavaScript: the script can return a promise itself, for example as an 'async function'. Remove '.withAsync'",
+          id: "script-member-with-async",
+          severity: .error
+        )
+      )
+    )
+  }
+  if hasCachedOption(node) {
+    context.diagnose(
+      Diagnostic(
+        node: node,
+        message: JSDiagnosticMessage(
+          "'.cached' applies only to a getter written in Swift, not to one written in JavaScript. Remove '.cached'",
+          id: "script-member-cached",
+          severity: .error
+        )
+      )
+    )
+  }
+  guard let funcDecl = declaration.as(FunctionDeclSyntax.self) else {
+    return
+  }
+  for parameter in funcDecl.signature.parameterClause.parameters where isRuntimeParameter(parameter) {
+    context.diagnose(
+      Diagnostic(
+        node: parameter,
+        message: JSDiagnosticMessage(
+          "A @JS function written in JavaScript can't take the JavaScript runtime: JavaScript calls the script directly, so no binding passes the runtime. Remove the parameter",
+          id: "script-member-runtime-parameter",
+          severity: .error
+        )
+      )
+    )
+  }
 }
 
 /// The fix-it that removes the `.withAsync` option of an `async` function. It is offered only for one

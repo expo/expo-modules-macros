@@ -506,6 +506,17 @@ internal func memberHasJSAttribute(_ decl: DeclSyntaxProtocol) -> Bool {
   return false
 }
 
+/// True when `node` is a class with `@ExpoModule`, `@SharedObject` or `@JSClass`, whose macro binds the
+/// `@JS` members declared in its body.
+internal func isBindingClass(_ node: Syntax?) -> Bool {
+  guard let classDecl = node?.as(ClassDeclSyntax.self) else {
+    return false
+  }
+  return classDecl.attributes.firstAttribute(named: "ExpoModule") != nil
+    || classDecl.attributes.firstAttribute(named: "SharedObject") != nil
+    || classDecl.attributes.firstAttribute(named: "JSClass") != nil
+}
+
 /// The generic parameter clause of a `@JS` function or initializer, or `nil` when it has none. The
 /// binding decodes each argument by its static type, so a generic member can't be bound: `@JS` reports
 /// it, and `@ExpoModule` and `@SharedObject` leave it out.
@@ -946,7 +957,9 @@ internal func collectProperties(
   let originalBindings = Array((originalVarDecl ?? varDecl).bindings)
 
   return varDecl.bindings.enumerated().compactMap { index, binding in
-    guard let ident = binding.pattern.as(IdentifierPatternSyntax.self) else {
+    guard let ident = binding.pattern.as(IdentifierPatternSyntax.self),
+      let scripts = propertyScripts(of: binding, in: varDecl)
+    else {
       return nil
     }
     let originalToken =
@@ -966,12 +979,38 @@ internal func collectProperties(
       valueType: valueType,
       // A literal-inferred type never mentions `Any`, so only an explicit annotation can be free-form.
       freeForm: typeAnnotation.flatMap { freeFormConversion(of: $0.type) },
-      isSettable: isVar && !cachesValue && bindingIsSettable(binding),
-      cachesValue: cachesValue,
+      isSettable: scripts.getter != nil ? scripts.setter != nil : isVar && !cachesValue && bindingIsSettable(binding),
+      // A property written in JavaScript doesn't take `.cached`, which `@JS` reports.
+      cachesValue: scripts.getter == nil && cachesValue,
       getterThrows: getterThrows(binding),
-      nameToken: originalToken
+      nameToken: originalToken,
+      getterScript: scripts.getter,
+      setterScript: scripts.setter
     )
   }
+}
+
+/// The evaluated sources of a property binding written in JavaScript (see `propertyScriptCalls`), both
+/// `nil` for a binding written in Swift, or `nil` when the class macro leaves the binding out: one that
+/// uses `#script` in any other way, in a declaration with more than one binding, or with a script that
+/// isn't a string literal. Those are reported by the class macro or by `#script`.
+private func propertyScripts(
+  of binding: PatternBindingSyntax,
+  in varDecl: VariableDeclSyntax
+) -> (getter: String?, setter: String?)? {
+  guard varDecl.bindings.count == 1, let calls = propertyScriptCalls(binding) else {
+    return containsScriptCall(binding) ? nil : (nil, nil)
+  }
+  guard let getter = evaluatedScriptLiteralContent(of: calls.getter) else {
+    return nil
+  }
+  guard let setterCall = calls.setter else {
+    return (getter, nil)
+  }
+  guard let setter = evaluatedScriptLiteralContent(of: setterCall) else {
+    return nil
+  }
+  return (getter, setter)
 }
 
 /// Whether the `get` accessor of a computed property can throw. A shorthand getter, a stored property,
