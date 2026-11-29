@@ -117,15 +117,15 @@ struct JSNameLiteralTests {
       expandedSource: ##"""
         public final class Cache: SharedObject {
 
-          public override class var _jsName: String {
+          nonisolated public override class var _jsName: String {
             "Cache"
           }
 
-          public override class var _jsClassType: (any AnyJavaScriptClass.Type)? {
+          nonisolated public override class var _jsClassType: (any AnyJavaScriptClass.Type)? {
             Cache.self
           }
 
-          public override class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
+          nonisolated public override class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
             super._jsClassType
           }
 

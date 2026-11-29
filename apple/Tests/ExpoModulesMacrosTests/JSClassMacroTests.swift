@@ -199,15 +199,15 @@ struct JSClassMacroTests {
           @JavaScriptActor
           func area() -> Double { 3 }
 
-          public override class var _jsName: String {
+          nonisolated public override class var _jsName: String {
             "Circle"
           }
 
-          public override class var _jsClassType: (any AnyJavaScriptClass.Type)? {
+          nonisolated public override class var _jsClassType: (any AnyJavaScriptClass.Type)? {
             Circle.self
           }
 
-          public override class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
+          nonisolated public override class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
             super._jsClassType
           }
 
@@ -258,15 +258,15 @@ struct JSClassMacroTests {
           @JavaScriptActor
           init(side: Double) {}
 
-          public override class var _jsName: String {
+          nonisolated public override class var _jsName: String {
             "Square"
           }
 
-          public override class var _jsClassType: (any AnyJavaScriptClass.Type)? {
+          nonisolated public override class var _jsClassType: (any AnyJavaScriptClass.Type)? {
             Square.self
           }
 
-          public override class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
+          nonisolated public override class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
             super._jsClassType
           }
 
@@ -1142,5 +1142,38 @@ struct JSClassMacroTests {
           """
       )
     }
+  }
+
+  @Test
+  func `Removing @JSClass next to @SharedObject keeps comments on the line`() {
+    assertExpansion(
+      """
+      @JSClass
+      // Keep this comment
+      @SharedObject
+      public final class Cache: SharedObject {
+      }
+      """,
+      expandedSource: """
+        // Keep this comment
+        public final class Cache: SharedObject {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "A @SharedObject class can't also have @JSClass: @SharedObject gives the class its JavaScript class. Remove @JSClass",
+          line: 1,
+          column: 1,
+          fixIts: [FixItSpec(message: "Remove '@JSClass'")]
+        )
+      ],
+      fixedSource: """
+        // Keep this comment
+        @SharedObject
+        public final class Cache: SharedObject {
+        }
+        """
+    )
   }
 }
