@@ -283,9 +283,9 @@ func fixFiles(
             file: item.expanded.file,
             written: false,
             applied: [],
-            skipped: fixed.skipped,
+            skipped: [],
             remainingDiagnostics: item.expanded.diagnostics,
-            reachedPassLimit: fixed.reachedPassLimit,
+            reachedPassLimit: false,
             writeError: "\(error)"
           )
         )
@@ -397,17 +397,21 @@ func fixSource(
     applied += fixed.applied
   }
   // After the last pass, expand once more if edits were applied to tell whether Fix-Its are left
-  // and to capture the remaining diagnostics on the final source.
+  // and to capture the skipped Fix-Its and remaining diagnostics on the final source.
   let reachedPassLimit: Bool
+  let finalSkipped: [FixItReport]
   if !fixed.applied.isEmpty {
     latestDiagnostics = expandPass(fixed.source)
-    reachedPassLimit = !applyFixIts(to: fixed.source, diagnostics: selected(latestDiagnostics)).applied.isEmpty
+    let probe = applyFixIts(to: fixed.source, diagnostics: selected(latestDiagnostics))
+    reachedPassLimit = !probe.applied.isEmpty
+    finalSkipped = probe.fixIts.filter { $0.skipReason != nil }
   } else {
     reachedPassLimit = false
+    finalSkipped = fixed.fixIts.filter { $0.skipReason != nil }
   }
   return FixedSource(
     source: fixed.source,
-    fixIts: applied + fixed.fixIts.filter { $0.skipReason != nil },
+    fixIts: applied + finalSkipped,
     reachedPassLimit: reachedPassLimit,
     remainingDiagnostics: latestDiagnostics
   )

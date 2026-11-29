@@ -475,6 +475,30 @@ describe('ScannerError handling', () => {
     );
   });
 
+  it('reports signal termination without leaking argv or duplicating stderr', async (t) => {
+    mockExecFile(t, (_call, callback) => {
+      const error = Object.assign(
+        new Error('Command failed: /tools/ExpoModulesMacros scan-packages -- /secret/pkg\nwarning: boom\n'),
+        { code: null, signal: 'SIGSEGV' }
+      );
+      callback(error, '', 'warning: boom\n');
+    });
+
+    await assert.rejects(
+      () => wrapper.scanPackages(['/secret/pkg'], { binaryPath: '/tools/ExpoModulesMacros' }),
+      (error) => {
+        assert.ok(error instanceof wrapper.ScannerError);
+        assert.equal(error.exitCode, null);
+        assert.equal(
+          error.message,
+          '`ExpoModulesMacros scan-packages` failed: terminated by signal SIGSEGV\nwarning: boom'
+        );
+        assert.ok(!error.message.includes('/secret/pkg'));
+        return true;
+      }
+    );
+  });
+
   it('explains glibc requirement when ENOENT occurs for an existing binary on Linux', async (t) => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'expo-macros-musl-'));
     const existingBinary = path.join(tempDir, 'ExpoModulesMacros');
@@ -663,9 +687,12 @@ describe('getScannerBinaryPath', () => {
 describe('bin CLI wrapper (build/cli.js)', () => {
   const cliPath = path.join(repoRoot, 'build', 'cli.js');
 
-  it('starts with a node shebang', () => {
+  it('starts with a node shebang and is executable on POSIX', () => {
     const firstLine = fs.readFileSync(cliPath, 'utf8').split('\n')[0];
     assert.equal(firstLine, '#!/usr/bin/env node');
+    if (process.platform !== 'win32') {
+      assert.notEqual(fs.statSync(cliPath).mode & 0o111, 0);
+    }
   });
 
   it('prints usage and exits 2 on zero args without hanging in plugin server mode', () => {
@@ -679,6 +706,38 @@ describe('bin CLI wrapper (build/cli.js)', () => {
     });
     assert.equal(result.status, 2);
     assert.match(result.stderr, /usage:/);
+  });
+
+  it('propagates binary non-zero exit status and signal on zero args instead of returning 2', (t) => {
+    if (process.platform === 'win32') {
+      return;
+    }
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'expo-macros-cli-fail-'));
+    const fakeExitBin = path.join(tempDir, 'ExpoModulesMacros-exit');
+    const fakeSignalBin = path.join(tempDir, 'ExpoModulesMacros-signal');
+    fs.writeFileSync(fakeExitBin, '#!/bin/sh\necho "missing glibc" >&2\nexit 127\n', { mode: 0o755 });
+    fs.writeFileSync(fakeSignalBin, '#!/bin/sh\nkill -TERM $$\n', { mode: 0o755 });
+    t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+
+    const runWithFakeBinary = (fakeBin) =>
+      childProcess.spawnSync(
+        process.execPath,
+        [
+          '-e',
+          'const [binMod, fakeBin, cli] = process.argv.slice(1); require(binMod).getScannerBinaryPath = () => fakeBin; process.argv = [process.execPath, cli]; require(cli);',
+          path.join(repoRoot, 'build', 'binary.js'),
+          fakeBin,
+          cliPath,
+        ],
+        { encoding: 'utf8', timeout: 15_000 }
+      );
+
+    const exitResult = runWithFakeBinary(fakeExitBin);
+    assert.equal(exitResult.status, 127);
+    assert.match(exitResult.stderr, /missing glibc/);
+
+    const signalResult = runWithFakeBinary(fakeSignalBin);
+    assert.equal(signalResult.status, 128 + os.constants.signals.SIGTERM);
   });
 
   it('forwards --help and exits 0', () => {

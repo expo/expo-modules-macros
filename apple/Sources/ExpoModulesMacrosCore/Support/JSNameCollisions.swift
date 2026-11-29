@@ -162,9 +162,9 @@ private struct BoundMember {
   }
 }
 
-private struct JSNameCollisionMessage: DiagnosticMessage {
+private struct JSNameCollisionMessage: ExpoDiagnosticMessage {
   let message: String
-  let diagnosticID = MessageID(domain: "ExpoModulesMacros", id: "js-name-collision")
+  let id = "js-name-collision"
   let severity: DiagnosticSeverity = .error
 
   init(_ message: String) {
@@ -172,9 +172,9 @@ private struct JSNameCollisionMessage: DiagnosticMessage {
   }
 }
 
-private struct ReservedJSNameMessage: DiagnosticMessage {
+private struct ReservedJSNameMessage: ExpoDiagnosticMessage {
   let message: String
-  let diagnosticID = MessageID(domain: "ExpoModulesMacros", id: "js-reserved-name")
+  let id = "js-reserved-name"
   let severity: DiagnosticSeverity = .error
 
   init(_ message: String) {
@@ -182,9 +182,9 @@ private struct ReservedJSNameMessage: DiagnosticMessage {
   }
 }
 
-private struct EventNameCollisionMessage: DiagnosticMessage {
+private struct EventNameCollisionMessage: ExpoDiagnosticMessage {
   let message: String
-  let diagnosticID = MessageID(domain: "ExpoModulesMacros", id: "event-name-collision")
+  let id = "event-name-collision"
   let severity: DiagnosticSeverity = .warning
 
   init(_ message: String) {

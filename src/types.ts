@@ -609,7 +609,7 @@ export interface ExpansionNote {
 export interface ExpansionDiagnostic {
   /**
    * Stable machine-readable identifier for structured Expo macro diagnostics (for example
-   * `js-concurrent-not-async`). Absent for syntax errors and plain messages.
+   * `js-concurrent-requires-async`). Absent for syntax errors and plain messages.
    */
   id?: string;
   severity: 'error' | 'warning' | 'note' | 'remark';

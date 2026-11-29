@@ -607,26 +607,12 @@ private func offsetRange(of node: Syntax) -> ClosedRange<Int> {
   return start...end
 }
 
-/// Extracts the Expo macro diagnostic identifier from `SwiftDiagnostics.MessageID`.
-/// `MessageID` keeps its `domain` and `id` properties `private`, so we inspect them via reflection
-/// and return `id` only for diagnostics in the `"ExpoModulesMacros"` domain.
-private func expoDiagnosticID(from messageID: MessageID) -> String? {
-  var domain: String?
-  var id: String?
-  for child in Mirror(reflecting: messageID).children {
-    switch child.label {
-    case "domain":
-      domain = child.value as? String
-    case "id":
-      id = child.value as? String
-    default:
-      break
-    }
-  }
-  guard domain == "ExpoModulesMacros", let id, !id.isEmpty else {
+/// Extracts the stable diagnostic identifier from structured Expo macro diagnostics.
+private func expoDiagnosticID(from message: any DiagnosticMessage) -> String? {
+  guard let expo = message as? any ExpoDiagnosticMessage, !expo.id.isEmpty else {
     return nil
   }
-  return id
+  return expo.id
 }
 
 private func expansionDiagnostic(
@@ -635,7 +621,7 @@ private func expansionDiagnostic(
 ) -> ExpansionDiagnostic {
   let start = location(diagnostic.position, diagnostic.node)
   return ExpansionDiagnostic(
-    id: expoDiagnosticID(from: diagnostic.diagMessage.diagnosticID),
+    id: expoDiagnosticID(from: diagnostic.diagMessage),
     severity: severity(diagnostic.diagMessage.severity),
     message: diagnostic.message,
     line: start.line,

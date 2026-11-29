@@ -13,6 +13,7 @@
 // Usage: node scripts/check.js [--skip-compile]
 
 const childProcess = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -73,6 +74,7 @@ function main() {
 
   run('TypeScript typecheck', node, [tsc, '-p', 'tsconfig.json', '--noEmit']);
   run('TypeScript build', node, [tsc, '-p', 'tsconfig.json']);
+  fs.chmodSync(path.join(repoRoot, 'build', 'cli.js'), 0o755);
   run('Wrapper tests', node, ['--test', 'tests']);
   run('Scanner wrapper integration check', node, [
     path.join(__dirname, 'check-scan.js'),

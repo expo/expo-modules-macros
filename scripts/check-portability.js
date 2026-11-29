@@ -42,48 +42,162 @@ const FORBIDDEN_APIS = [
 ];
 
 const IMPORT_FOUNDATION_PATTERN =
-  /^\s*(?:(?:public|internal|private|fileprivate|package)\s+)?(?:@_exported\s+)?import\s+Foundation\b/;
+  /(?:^|;)\s*(?:@[A-Za-z_]\w*\s+)*(?:(?:public|internal|private|fileprivate|package)\s+)?(?:@[A-Za-z_]\w*\s+)*import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?Foundation\b/;
 
 /**
- * Strips `//` line comments and nested `/* ... *\/` block comments from Swift source while
- * preserving newlines so line numbers stay unchanged.
+ * Strips `//` line comments, nested `/* ... *\/` block comments, and Swift string literal text
+ * (single-line `"..."`, multiline `"""..."""`, and `#`-delimited raw strings) while preserving
+ * newlines so line numbers stay unchanged, and keeping `\(...)` interpolation code intact.
  */
-function stripCommentsPreservingLines(source) {
-  let out = '';
+function stripCommentsAndStringsPreservingLines(source) {
   let i = 0;
-  while (i < source.length) {
-    const ch = source[i];
-    const next = source[i + 1];
-    if (ch === '/' && next === '/') {
-      i += 2;
-      while (i < source.length && source[i] !== '\n' && source[i] !== '\r') {
-        i += 1;
+  let out = '';
+
+  function hasHashes(pos, count) {
+    for (let k = 0; k < count; k += 1) {
+      if (source[pos + k] !== '#') {
+        return false;
       }
-      continue;
     }
-    if (ch === '/' && next === '*') {
-      let depth = 1;
-      i += 2;
-      while (i < source.length && depth > 0) {
-        if (source[i] === '/' && source[i + 1] === '*') {
-          depth += 1;
-          i += 2;
-        } else if (source[i] === '*' && source[i + 1] === '/') {
-          depth -= 1;
-          i += 2;
-        } else {
-          if (source[i] === '\n') {
-            out += '\n';
-          }
+    return true;
+  }
+
+  function scanString(hashCount, multiline) {
+    // Emit a single space in place of literal text so adjacent tokens cannot merge.
+    out += ' ';
+    while (i < source.length) {
+      if (multiline) {
+        if (source.startsWith('"""', i) && source[i + 3] !== '"' && hasHashes(i + 3, hashCount)) {
+          i += 3 + hashCount;
+          return;
+        }
+      } else {
+        if (source[i] === '"' && hasHashes(i + 1, hashCount)) {
+          i += 1 + hashCount;
+          return;
+        }
+        if (source[i] === '\n') {
+          // Recover cleanly if a single-line string is unterminated.
+          out += '\n';
           i += 1;
+          return;
         }
       }
-      continue;
+
+      if (source[i] === '\\' && hasHashes(i + 1, hashCount)) {
+        const afterEscape = i + 1 + hashCount;
+        if (source[afterEscape] === '(') {
+          i = afterEscape + 1;
+          out += '(';
+          scanCode(true);
+          out += ')';
+          continue;
+        }
+        if (source[afterEscape] === '\r' && source[afterEscape + 1] === '\n') {
+          out += '\n';
+          i = afterEscape + 2;
+          continue;
+        }
+        if (afterEscape < source.length) {
+          if (source[afterEscape] === '\n') {
+            out += '\n';
+          }
+          i = afterEscape + 1;
+          continue;
+        }
+      }
+
+      if (source[i] === '\n') {
+        out += '\n';
+      }
+      i += 1;
     }
-    out += ch;
-    i += 1;
   }
+
+  function scanCode(stopAtCloseParen) {
+    let parenDepth = 0;
+    while (i < source.length) {
+      const ch = source[i];
+      const next = source[i + 1];
+
+      if (ch === '/' && next === '/') {
+        i += 2;
+        while (i < source.length && source[i] !== '\n' && source[i] !== '\r') {
+          i += 1;
+        }
+        continue;
+      }
+
+      if (ch === '/' && next === '*') {
+        let depth = 1;
+        i += 2;
+        while (i < source.length && depth > 0) {
+          if (source[i] === '/' && source[i + 1] === '*') {
+            depth += 1;
+            i += 2;
+          } else if (source[i] === '*' && source[i + 1] === '/') {
+            depth -= 1;
+            i += 2;
+          } else {
+            if (source[i] === '\n') {
+              out += '\n';
+            }
+            i += 1;
+          }
+        }
+        continue;
+      }
+
+      if (ch === '#') {
+        let hashCount = 0;
+        while (source[i + hashCount] === '#') {
+          hashCount += 1;
+        }
+        if (source[i + hashCount] === '"') {
+          const quotePos = i + hashCount;
+          const multiline = source.startsWith('"""', quotePos);
+          i = quotePos + (multiline ? 3 : 1);
+          scanString(hashCount, multiline);
+          continue;
+        }
+      }
+
+      if (ch === '"') {
+        const multiline = source.startsWith('"""', i);
+        i += multiline ? 3 : 1;
+        scanString(0, multiline);
+        continue;
+      }
+
+      if (stopAtCloseParen) {
+        if (ch === '(') {
+          parenDepth += 1;
+        } else if (ch === ')') {
+          if (parenDepth === 0) {
+            i += 1;
+            return;
+          }
+          parenDepth -= 1;
+        }
+      }
+
+      out += ch;
+      i += 1;
+    }
+  }
+
+  scanCode(false);
   return out;
+}
+
+function classifyFoundationCondition(condition) {
+  if (/^canImport\s*\(\s*FoundationEssentials\s*\)$/.test(condition)) {
+    return 'essentials';
+  }
+  if (/^!\s*canImport\s*\(\s*FoundationEssentials\s*\)$/.test(condition)) {
+    return 'notEssentials';
+  }
+  return 'other';
 }
 
 /**
@@ -91,17 +205,13 @@ function stripCommentsPreservingLines(source) {
  */
 function checkPortabilitySource(source, file) {
   const findings = [];
-  const lines = stripCommentsPreservingLines(source).split(/\r?\n/);
-  // Each frame tracks whether an enclosing `#if` is a `canImport(FoundationEssentials)` guard
-  // and whether we are currently inside its `#else` branch.
+  const lines = stripCommentsAndStringsPreservingLines(source).split(/\r?\n/);
+  // Each frame tracks whether an earlier branch in this `#if` chain already handled
+  // `canImport(FoundationEssentials)` (`sawEssentials`) and whether the current branch only
+  // compiles when `FoundationEssentials` is unavailable (`inFallback`).
   const stack = [];
 
-  const inFoundationFallback = () =>
-    stack.some(
-      (frame) =>
-        (frame.kind === 'canImportEssentials' && frame.inElse) ||
-        (frame.kind === 'cannotImportEssentials' && !frame.inElse)
-    );
+  const inFoundationFallback = () => stack.some((frame) => frame.inFallback);
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
@@ -109,25 +219,34 @@ function checkPortabilitySource(source, file) {
     const trimmed = line.trim();
 
     if (/^#if\b/.test(trimmed)) {
-      const condition = trimmed.slice(3).trim();
-      let kind = 'other';
-      if (/^canImport\s*\(\s*FoundationEssentials\s*\)$/.test(condition)) {
-        kind = 'canImportEssentials';
-      } else if (/^!\s*canImport\s*\(\s*FoundationEssentials\s*\)$/.test(condition)) {
-        kind = 'cannotImportEssentials';
-      }
-      stack.push({ kind, inElse: false });
+      const kind = classifyFoundationCondition(trimmed.slice(3).trim());
+      stack.push({
+        sawEssentials: kind === 'essentials',
+        inFallback: kind === 'notEssentials',
+      });
       continue;
     }
     if (/^#elseif\b/.test(trimmed)) {
       if (stack.length > 0) {
-        stack[stack.length - 1] = { kind: 'other', inElse: false };
+        const top = stack[stack.length - 1];
+        if (top.sawEssentials) {
+          top.inFallback = true;
+        } else {
+          const kind = classifyFoundationCondition(trimmed.slice(7).trim());
+          if (kind === 'essentials') {
+            top.sawEssentials = true;
+            top.inFallback = false;
+          } else {
+            top.inFallback = kind === 'notEssentials';
+          }
+        }
       }
       continue;
     }
     if (/^#else\b/.test(trimmed)) {
       if (stack.length > 0) {
-        stack[stack.length - 1].inElse = true;
+        const top = stack[stack.length - 1];
+        top.inFallback = top.sawEssentials;
       }
       continue;
     }

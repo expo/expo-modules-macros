@@ -267,8 +267,31 @@ struct MacroScannerParityTests {
     try withFiles(sources) { root in
       let expandedFiles = try expandFiles(options: ExpandOptions(paths: [root.path]), expander: .default).get().files
       let expandedFile = try #require(expandedFiles.first)
+      let errors = expandedFile.diagnostics.filter { $0.severity == .error }
+      let errorIDs = errors.compactMap(\.id)
       // Every invalid construct above triggers a macro error diagnostic.
-      #expect(expandedFile.diagnostics.contains { $0.severity == .error })
+      #expect(errors.count == 17)
+      #expect(errors.contains { $0.message.contains("@ExpoModule can only be applied to a class") })
+      #expect(errors.contains { $0.message.contains("@SharedObject can only be applied to a class") })
+      #expect(errors.contains { $0.message.contains("@ExpoView requires its props type") })
+      #expect(errors.contains { $0.message.contains("accessor macro can only be applied to a single variable") })
+      #expect(errors.contains { $0.message.contains("peer macro can only be applied to a single variable") })
+      #expect(
+        errorIDs == [
+          "js-outside-binding-class",
+          "js-outside-binding-class",
+          "js-module-static-member",
+          "js-generic-member",
+          "js-async-property",
+          "event-on-let",
+          "event-type-level",
+          "event-conflicting-options",
+          "event-closure-payload",
+          "js-failable-initializer",
+          "js-async-initializer",
+          "js-generic-member",
+        ]
+      )
 
       let exports = scanExports(paths: [root.path]).exports
       let packages = scanPackages(paths: [root.path])

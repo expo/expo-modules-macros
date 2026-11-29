@@ -5,6 +5,17 @@ import os from 'node:os';
 
 import { getScannerBinaryPath, missingBinaryMessage } from './binary';
 
+function exitCodeFromSpawn(result: {
+  status: number | null;
+  signal: NodeJS.Signals | null;
+}): number {
+  if (result.signal) {
+    const signalCode = (os.constants.signals as Record<string, number>)[result.signal];
+    return typeof signalCode === 'number' ? 128 + signalCode : 1;
+  }
+  return result.status ?? 1;
+}
+
 const args = process.argv.slice(2);
 const binaryPath = getScannerBinaryPath();
 
@@ -20,6 +31,9 @@ if (args.length === 0) {
     process.stderr.write(`${code === 'ENOENT' ? missingBinaryMessage(binaryPath) : help.error.message}\n`);
     process.exit(1);
   }
+  if (help.signal || help.status !== 0) {
+    process.exit(exitCodeFromSpawn(help));
+  }
   if (help.stdout) {
     process.stderr.write(help.stdout);
   }
@@ -32,8 +46,4 @@ if (result.error) {
   process.stderr.write(`${code === 'ENOENT' ? missingBinaryMessage(binaryPath) : result.error.message}\n`);
   process.exit(1);
 }
-if (result.signal) {
-  const signalCode = (os.constants.signals as Record<string, number>)[result.signal];
-  process.exit(typeof signalCode === 'number' ? 128 + signalCode : 1);
-}
-process.exit(result.status ?? 1);
+process.exit(exitCodeFromSpawn(result));

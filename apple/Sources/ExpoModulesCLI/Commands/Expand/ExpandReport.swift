@@ -59,7 +59,7 @@ public struct ExpansionDiagnostic: Codable, Equatable, Sendable {
   }
 
   /// Stable machine-readable diagnostic identifier for structured Expo macro diagnostics (for
-  /// example `js-concurrent-not-async`), or `nil` for syntax errors and plain error messages.
+  /// example `js-concurrent-requires-async`), or `nil` for syntax errors and plain error messages.
   public let id: String?
 
   public let severity: Severity

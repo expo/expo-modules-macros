@@ -73,4 +73,77 @@ let handle = FileHandle.standardError
     assert.equal(findings.length, 1);
     assert.equal(findings[0].line, 3);
   });
+
+  it('handles #elseif branches cleanly for FoundationEssentials guards', () => {
+    const valid = `
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#elseif canImport(Foundation)
+import Foundation
+let a = FileHandle.standardOutput
+#else
+import Foundation
+#endif
+
+#if os(Linux)
+let ok = 1
+#elseif !canImport(FoundationEssentials)
+import Foundation
+let b = CharacterSet.whitespaces
+#endif
+`;
+    assert.deepEqual(checkPortabilitySource(valid, 'ElseIf.swift'), []);
+
+    const invalidElseAfterNotEssentials = `
+#if os(Linux)
+let ok = 1
+#elseif !canImport(FoundationEssentials)
+import Foundation
+#else
+import Foundation
+#endif
+`;
+    const findings = checkPortabilitySource(invalidElseAfterNotEssentials, 'ElseIfBad.swift');
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].line, 7);
+  });
+
+  it('ignores comments and forbidden tokens inside string literals while checking interpolations', () => {
+    const source = `
+let commentStart = "/*"
+let lineComment = "// FileHandle"
+let raw = #"/* not a comment */ import Foundation"#
+let multiline = """
+#if os(iOS)
+import Foundation
+let x = FileHandle.standardOutput
+"""
+let trailingQuote = """hello""""
+import Foundation
+let interp = "prefix \\(FileHandle.standardOutput)"
+let rawInterp = #"prefix \\#(NSString.self)"#
+`;
+    const findings = checkPortabilitySource(source, 'Strings.swift');
+    assert.deepEqual(
+      findings.map((f) => f.line),
+      [11, 12, 13]
+    );
+  });
+
+  it('reports attribute-qualified, declaration, and semicolon-separated Foundation imports', () => {
+    const source = `
+@preconcurrency import Foundation
+@_implementationOnly import Foundation
+@_exported public import Foundation
+import class Foundation.FileHandle
+import SwiftSyntax; import Foundation
+import FoundationEssentials
+`;
+    const findings = checkPortabilitySource(source, 'Imports.swift');
+    // Line 5 hits both import Foundation and FileHandle; lines 2, 3, 4, 6 each hit import Foundation.
+    assert.deepEqual(
+      findings.map((f) => f.line),
+      [2, 3, 4, 5, 5, 6]
+    );
+  });
 });

@@ -153,13 +153,20 @@ function runScanner<T>(
           }
           const trimmedStderr = stderr.trim();
           // When `exitCode === null` (for example `maxBuffer` exceeded or signal termination), keep
-          // `error.message` even if warnings were written to stderr so the failure reason isn't lost.
-          const detail =
-            exitCode === null
-              ? trimmedStderr
-                ? `${error.message}\n${trimmedStderr}`
-                : error.message
-              : trimmedStderr || error.message;
+          // the failure reason even if warnings were written to stderr. Format signal terminations
+          // explicitly so we don't leak Node's default `"Command failed: <argv>\n<stderr>"`.
+          let detail: string;
+          if (exitCode === null) {
+            const reason = error.signal
+              ? `terminated by signal ${error.signal}`
+              : error.message;
+            detail =
+              trimmedStderr && !reason.includes(trimmedStderr)
+                ? `${reason}\n${trimmedStderr}`
+                : reason;
+          } else {
+            detail = trimmedStderr || error.message;
+          }
           reject(new ScannerError(`\`${command}\` failed: ${detail}`, exitCode, stderr));
           return;
         }
