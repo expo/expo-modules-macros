@@ -653,14 +653,19 @@ private func diagnoseJavaScriptValuesOffThread(
   let returnSubject: String
   let reason: String
   let remedy: String
-  if let option = concurrentOption {
-    returnSubject = "A '\(option.name)' function"
-    reason = option.reason
-    remedy = "remove '\(option.name)'"
+  if hasOption(node, named: "concurrent") {
+    returnSubject = "A '.concurrent' function"
+    reason = "'.concurrent' runs the body on the concurrent thread pool"
+    // Removing `.concurrent` still leaves an `async` function that can't return a JSI value.
+    remedy = ""
   } else if funcDecl.signature.effectSpecifiers?.asyncSpecifier != nil {
     returnSubject = "An 'async' @JS function"
     reason = "an 'async' function can resume on another thread after an 'await'"
-    remedy = "make the function synchronous"
+    remedy = ", or make the function synchronous"
+  } else if asyncVariantOption(of: node) != nil {
+    returnSubject = "A '.withAsync' function"
+    reason = "the variant that '.withAsync' adds runs the function on the concurrent thread pool"
+    remedy = ", or remove '.withAsync'"
   } else {
     return
   }
@@ -670,7 +675,7 @@ private func diagnoseJavaScriptValuesOffThread(
     Diagnostic(
       node: returnType,
       message: JSDiagnosticMessage(
-        "\(returnSubject) can't return \(returned): \(reason), and a JavaScript value is valid only on the JavaScript thread. Return a native type that encodes to JavaScript, such as a @Record or [String: Any], or \(remedy)",
+        "\(returnSubject) can't return \(returned): \(reason), and a JavaScript value is valid only on the JavaScript thread. Return a native type that encodes to JavaScript, such as a @Record or [String: Any]\(remedy)",
         id: "js-javascript-value-off-thread",
         severity: .error
       )

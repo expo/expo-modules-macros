@@ -2303,7 +2303,7 @@ struct ExpoModuleMacroTests {
         ),
         DiagnosticSpec(
           message:
-            "A '.concurrent' function can't return a 'JavaScriptObject': '.concurrent' runs the body on the concurrent thread pool, and a JavaScript value is valid only on the JavaScript thread. Return a native type that encodes to JavaScript, such as a @Record or [String: Any], or remove '.concurrent'",
+            "A '.concurrent' function can't return a 'JavaScriptObject': '.concurrent' runs the body on the concurrent thread pool, and a JavaScript value is valid only on the JavaScript thread. Return a native type that encodes to JavaScript, such as a @Record or [String: Any]",
           line: 11,
           column: 27,
           severity: .error
