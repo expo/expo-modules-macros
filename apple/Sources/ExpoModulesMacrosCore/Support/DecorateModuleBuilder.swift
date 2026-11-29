@@ -63,7 +63,7 @@ internal struct JSFunction {
   ) {
     self.swiftName = funcDecl.name.text
     self.key = JSMemberKey(attribute: attribute, defaultName: withoutBackticks(funcDecl.name.text))
-    self.script = evaluatedFunctionScript(of: funcDecl)
+    self.script = evaluatedFunctionScript(of: funcDecl, name: key.functionName)
     self.nameToken = (originalFuncDecl ?? funcDecl).name
     let declaredParameters = funcDecl.signature.parameterClause.parameters
     self.parameters = declaredParameters.filter { !isRuntimeParameter($0) }

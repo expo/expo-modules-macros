@@ -676,16 +676,24 @@ func checkScriptMembers() throws -> [String] {
   )
   expect(
     source(prototype, "format"),
-    "(function (separator) { const titles = this.titles;\nreturn titles.join(separator); // A comment at the end of the script.\n})",
+    "({ \"format\": function (separator) { const titles = this.titles;\nreturn titles.join(separator); // A comment at the end of the script.\n} })[\"format\"]",
     "ScriptObject.format script"
   )
   expect(
     source(prototype, "Symbol.iterator"),
-    "(function () { return this.titles[Symbol.iterator]();\n})",
+    "({ \"[Symbol.iterator]\": function () { return this.titles[Symbol.iterator]();\n} })[\"[Symbol.iterator]\"]",
     "ScriptObject[Symbol.iterator] script"
   )
-  expect(source(constructor, "make"), "(function () { return new this();\n})", "ScriptObject.make script")
-  expect(source(prototype, "first"), "(async function () { return this.titles[0];\n})", "ScriptObject.first script")
+  expect(
+    source(constructor, "make"),
+    "({ \"make\": function () { return new this();\n} })[\"make\"]",
+    "ScriptObject.make script"
+  )
+  expect(
+    source(prototype, "first"),
+    "({ \"first\": async function () { return this.titles[0];\n} })[\"first\"]",
+    "ScriptObject.first script"
+  )
   expect(prototype.storage.boundFunctions, [], "ScriptObject prototype host functions")
   expect(prototype.storage.definedProperties, ["titles", "volume"], "ScriptObject definedProperties")
   expect(prototype.storage.boundSymbols, ["Symbol.toStringTag"], "ScriptObject boundSymbols")
@@ -712,7 +720,7 @@ func checkScriptMembers() throws -> [String] {
   )
   expect(
     source(moduleObject, "clamp"),
-    "(function (value, low, high) { return Math.min(Math.max(value, low), high);\n})",
+    "({ \"clamp\": function (value, low, high) { return Math.min(Math.max(value, low), high);\n} })[\"clamp\"]",
     "ScriptModule.clamp script"
   )
   expect(moduleObject.storage.boundFunctions, [], "ScriptModule host functions")

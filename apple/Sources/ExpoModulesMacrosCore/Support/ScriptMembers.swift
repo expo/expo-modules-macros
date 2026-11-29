@@ -51,26 +51,66 @@ internal func scriptSource(of call: some FreestandingMacroExpansionSyntax) -> St
   return literal.representedLiteralValue
 }
 
-/// The source that the decorate hook evaluates for a `#script(...)`: a function expression with the
-/// given parameters and the body of the script, as the content of a plain Swift string literal, or `nil`
-/// when the argument isn't a string literal (see `scriptSource(of:)`).
+/// The source that the decorate hook evaluates for a `#script(...)`: a function with the given name and
+/// parameters and the body of the script, as the content of a plain Swift string literal, or `nil` when
+/// the argument isn't a string literal (see `scriptSource(of:)`). For example, for `format`:
 ///
+///   ({ "format": function (separator) { return this.titles.join(separator);
+///   } })["format"]
+///
+/// - The function is the value of a property with the name as the key, so JavaScript names it, as it
+///   names a function in an object literal. A named function expression (`function format() {}`) would
+///   also bind the name in the body, where it would hide a global with the same name, and it can't take a
+///   name that isn't an identifier, such as `[Symbol.iterator]` or `get tag`.
 /// - It's always a `function` (an `async function` for an `async` member), so JavaScript passes the
 ///   object that it calls the member on as `this`, which an arrow function wouldn't get.
-/// - It's in parentheses, so that `eval` reads an expression and not a declaration.
+/// - The object literal is in parentheses, so that `eval` reads an expression and not a block.
 /// - The body starts on the first line, so that the lines of a syntax error or a stack trace are the
 ///   lines of the script. The closing brace goes on a new line, so that a line comment at the end of the
 ///   body doesn't hide it.
 internal func evaluatedScriptLiteralContent(
   of call: some FreestandingMacroExpansionSyntax,
+  name: String,
   parameters: [String],
   isAsync: Bool = false
 ) -> String? {
   guard let body = scriptSource(of: call) else {
     return nil
   }
-  let keyword = isAsync ? "async function" : "function"
-  return swiftStringLiteralContent("(\(keyword) (\(parameters.joined(separator: ", "))) { \(body)\n})")
+  let key = javaScriptStringLiteral(name)
+  let function = "\(isAsync ? "async function" : "function") (\(parameters.joined(separator: ", ")))"
+  return swiftStringLiteralContent("({ \(key): \(function) { \(body)\n} })[\(key)]")
+}
+
+/// A JavaScript string literal whose value is `value`, in double quotes. A quote, a backslash, the line
+/// terminators and the other control characters are escaped, so any value gives a valid literal.
+internal func javaScriptStringLiteral(_ value: String) -> String {
+  var literal = "\""
+  for scalar in value.unicodeScalars {
+    switch scalar {
+    case "\"":
+      literal += "\\\""
+    case "\\":
+      literal += "\\\\"
+    case "\n":
+      literal += "\\n"
+    case "\r":
+      literal += "\\r"
+    case "\u{2028}", "\u{2029}":
+      literal += javaScriptUnicodeEscape(scalar)
+    case _ where scalar.value < 0x20 || scalar.value == 0x7F:
+      literal += javaScriptUnicodeEscape(scalar)
+    default:
+      literal.unicodeScalars.append(scalar)
+    }
+  }
+  return literal + "\""
+}
+
+/// The `\uXXXX` escape of a scalar in the Basic Multilingual Plane, for a JavaScript string literal.
+private func javaScriptUnicodeEscape(_ scalar: Unicode.Scalar) -> String {
+  let hex = String(scalar.value, radix: 16)
+  return "\\u" + String(repeating: "0", count: max(0, 4 - hex.count)) + hex
 }
 
 /// The `#script(...)` of a function written in JavaScript, or `nil` when the body isn't only `#script`.
@@ -78,13 +118,15 @@ internal func functionScriptCall(_ funcDecl: FunctionDeclSyntax) -> (any Freesta
   return soleScriptCall(in: funcDecl.body?.statements)
 }
 
-/// The source that the decorate hook evaluates for a function written in JavaScript (see
-/// `evaluatedScriptLiteralContent(of:parameters:isAsync:)`), or `nil` when the function isn't one or its
-/// script isn't a string literal.
-internal func evaluatedFunctionScript(of funcDecl: FunctionDeclSyntax) -> String? {
+/// The source that the decorate hook evaluates for a function written in JavaScript, with the `name` that
+/// JavaScript gives the function under its key (see `evaluatedScriptLiteralContent(of:name:parameters:isAsync:)`
+/// and `JSMemberKey.functionName`), or `nil` when the function isn't one or its script isn't a string
+/// literal.
+internal func evaluatedFunctionScript(of funcDecl: FunctionDeclSyntax, name: String) -> String? {
   return functionScriptCall(funcDecl).flatMap {
     evaluatedScriptLiteralContent(
       of: $0,
+      name: name,
       parameters: scriptParameterNames(of: funcDecl),
       isAsync: funcDecl.signature.effectSpecifiers?.asyncSpecifier != nil
     )

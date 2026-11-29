@@ -86,6 +86,20 @@ internal enum JSMemberKey: Hashable {
     }
   }
 
+  /// The `name` that JavaScript gives a function under the key, as a plain string: the name, or the
+  /// description of the symbol in brackets, such as `[Symbol.iterator]` or `[app.id]`, as in
+  /// `functionNameLiteral`. JavaScript names a getter and a setter with `get ` or `set ` before it.
+  var functionName: String {
+    switch self {
+    case .name(let name):
+      return stringValue(ofLiteralContent: name)
+    case .wellKnownSymbol(let name):
+      return "[Symbol.\(name)]"
+    case .registeredSymbol(let key):
+      return "[\(key)]"
+    }
+  }
+
   /// The expression that the generated code passes as the key: a string literal, or a throwing call
   /// that gets the symbol from the runtime in scope (see `tryPrefix`). A well-known symbol is cached
   /// in the runtime after its first use.

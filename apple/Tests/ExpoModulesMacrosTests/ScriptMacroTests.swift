@@ -145,8 +145,8 @@ struct ScriptMacroTests {
 
           @JavaScriptActor
           public override class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
-            try prototype.setProperty("format", value: runtime.eval(label: "Playlist.prototype.format", "(function (separator) { const titles = this.titles;\nreturn titles.join(separator); // A comment at the end.\n})"))
-            try prototype.setProperty(JavaScriptPropNameID(runtime, symbol: JavaScriptSymbol.wellKnown(runtime, .iterator)), value: runtime.eval(label: "Playlist.prototype[Symbol.iterator]", "(function () { return this.titles[Symbol.iterator]();\n})"))
+            try prototype.setProperty("format", value: runtime.eval(label: "Playlist.prototype.format", "({ \"format\": function (separator) { const titles = this.titles;\nreturn titles.join(separator); // A comment at the end.\n} })[\"format\"]"))
+            try prototype.setProperty(JavaScriptPropNameID(runtime, symbol: JavaScriptSymbol.wellKnown(runtime, .iterator)), value: runtime.eval(label: "Playlist.prototype[Symbol.iterator]", "({ \"[Symbol.iterator]\": function () { return this.titles[Symbol.iterator]();\n} })[\"[Symbol.iterator]\"]"))
             let titlesDescriptor = runtime.createObject()
             titlesDescriptor.setProperty("enumerable", value: true)
             titlesDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
@@ -156,18 +156,18 @@ struct ScriptMacroTests {
             prototype.defineProperty("titles", descriptor: titlesDescriptor)
             let tagDescriptor = runtime.createObject()
             tagDescriptor.setProperty("enumerable", value: true)
-            try tagDescriptor.setProperty("get", value: runtime.eval(label: "get Playlist.prototype[Symbol.toStringTag]", "(function () { return 'Playlist';\n})"))
+            try tagDescriptor.setProperty("get", value: runtime.eval(label: "get Playlist.prototype[Symbol.toStringTag]", "({ \"get [Symbol.toStringTag]\": function () { return 'Playlist';\n} })[\"get [Symbol.toStringTag]\"]"))
             try prototype.defineProperty(JavaScriptSymbol.wellKnown(runtime, .toStringTag), descriptor: tagDescriptor)
             let volumeDescriptor = runtime.createObject()
             volumeDescriptor.setProperty("enumerable", value: true)
-            try volumeDescriptor.setProperty("get", value: runtime.eval(label: "get Playlist.prototype.volume", "(function () { return this._volume ?? 1;\n})"))
-            try volumeDescriptor.setProperty("set", value: runtime.eval(label: "set Playlist.prototype.volume", "(function (level) { this._volume = level;\n})"))
+            try volumeDescriptor.setProperty("get", value: runtime.eval(label: "get Playlist.prototype.volume", "({ \"get volume\": function () { return this._volume ?? 1;\n} })[\"get volume\"]"))
+            try volumeDescriptor.setProperty("set", value: runtime.eval(label: "set Playlist.prototype.volume", "({ \"set volume\": function (level) { this._volume = level;\n} })[\"set volume\"]"))
             prototype.defineProperty("volume", descriptor: volumeDescriptor)
           }
 
           @JavaScriptActor
           public override class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
-            try constructor.setProperty("make", value: runtime.eval(label: "Playlist.make", "(function () { return new this();\n})"))
+            try constructor.setProperty("make", value: runtime.eval(label: "Playlist.make", "({ \"make\": function () { return new this();\n} })[\"make\"]"))
           }
         }
         """#
@@ -216,10 +216,10 @@ struct ScriptMacroTests {
 
           @JavaScriptActor
           public func _decorateModule(object: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
-            try object.setProperty("clamp", value: runtime.eval(label: "MathTools.clamp", "(function (value, low, high) { return Math.min(Math.max(value, low), high);\n})"))
+            try object.setProperty("clamp", value: runtime.eval(label: "MathTools.clamp", "({ \"clamp\": function (value, low, high) { return Math.min(Math.max(value, low), high);\n} })[\"clamp\"]"))
             let labelDescriptor = runtime.createObject()
             labelDescriptor.setProperty("enumerable", value: true)
-            try labelDescriptor.setProperty("get", value: runtime.eval(label: "get MathTools[app.describe]", "(function () { return 'MathTools';\n})"))
+            try labelDescriptor.setProperty("get", value: runtime.eval(label: "get MathTools[app.describe]", "({ \"get [app.describe]\": function () { return 'MathTools';\n} })[\"get [app.describe]\"]"))
             try object.defineProperty(JavaScriptSymbol.for(runtime, "app.describe"), descriptor: labelDescriptor)
           }
         }
@@ -277,14 +277,14 @@ struct ScriptMacroTests {
 
           @JavaScriptActor
           public class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
-            try prototype.setProperty("describe", value: runtime.eval(label: "Vector.prototype.describe", "(function (prefix) { return prefix + this.constructor.name;\n})"))
+            try prototype.setProperty("describe", value: runtime.eval(label: "Vector.prototype.describe", "({ \"describe\": function (prefix) { return prefix + this.constructor.name;\n} })[\"describe\"]"))
           }
 
           @JavaScriptActor
           public class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
             let versionDescriptor = runtime.createObject()
             versionDescriptor.setProperty("enumerable", value: true)
-            try versionDescriptor.setProperty("get", value: runtime.eval(label: "get Vector.version", "(function () { return '1.0';\n})"))
+            try versionDescriptor.setProperty("get", value: runtime.eval(label: "get Vector.version", "({ \"get version\": function () { return '1.0';\n} })[\"get version\"]"))
             constructor.defineProperty("version", descriptor: versionDescriptor)
           }
 
@@ -304,7 +304,7 @@ struct ScriptMacroTests {
   }
 
   @Test
-  func `The evaluated function keeps the value of a raw string, an escape and a multi-line string`() {
+  func `The evaluated function keeps the value of a raw string, an escape, a multi-line string and a JS name`() {
     assertExpansion(
       #"""
       @ExpoModule
@@ -328,6 +328,11 @@ struct ScriptMacroTests {
             """)
         }
 
+        @JS(#"say "hi" \ ok"#)
+        func greet() -> String {
+          #script("return 'hi';")
+        }
+
         @JS
         var prefix: String {
           get { #script("return this._prefix ?? '';") }
@@ -349,6 +354,10 @@ struct ScriptMacroTests {
           func lines() -> [String] {
             fatalError("'lines()' is implemented in JavaScript")
           }
+          @available(*, unavailable, message: "'greet()' is implemented in JavaScript")
+          func greet() -> String {
+            fatalError("'greet()' is implemented in JavaScript")
+          }
           @available(*, unavailable, message: "'prefix' is implemented in JavaScript")
           var prefix: String {
             get { fatalError("'prefix' is implemented in JavaScript") }
@@ -365,13 +374,14 @@ struct ScriptMacroTests {
 
           @JavaScriptActor
           public func _decorateModule(object: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
-            try object.setProperty("quote", value: runtime.eval(label: "Strings.quote", "(function (text) { return \"\\\"\" + text + \"\\\"\";\n})"))
-            try object.setProperty("letter", value: runtime.eval(label: "Strings.letter", "(function () { return 'A\t';\n})"))
-            try object.setProperty("lines", value: runtime.eval(label: "Strings.lines", "(function () { return [\n  'a',\n];\n})"))
+            try object.setProperty("quote", value: runtime.eval(label: "Strings.quote", "({ \"quote\": function (text) { return \"\\\"\" + text + \"\\\"\";\n} })[\"quote\"]"))
+            try object.setProperty("letter", value: runtime.eval(label: "Strings.letter", "({ \"letter\": function () { return 'A\t';\n} })[\"letter\"]"))
+            try object.setProperty("lines", value: runtime.eval(label: "Strings.lines", "({ \"lines\": function () { return [\n  'a',\n];\n} })[\"lines\"]"))
+            try object.setProperty("say \"hi\" \\ ok", value: runtime.eval(label: "Strings.say \"hi\" \\ ok", "({ \"say \\\"hi\\\" \\\\ ok\": function () { return 'hi';\n} })[\"say \\\"hi\\\" \\\\ ok\"]"))
             let prefixDescriptor = runtime.createObject()
             prefixDescriptor.setProperty("enumerable", value: true)
-            try prefixDescriptor.setProperty("get", value: runtime.eval(label: "get Strings.prefix", "(function () { return this._prefix ?? '';\n})"))
-            try prefixDescriptor.setProperty("set", value: runtime.eval(label: "set Strings.prefix", "(function (newValue) { this._prefix = newValue;\n})"))
+            try prefixDescriptor.setProperty("get", value: runtime.eval(label: "get Strings.prefix", "({ \"get prefix\": function () { return this._prefix ?? '';\n} })[\"get prefix\"]"))
+            try prefixDescriptor.setProperty("set", value: runtime.eval(label: "set Strings.prefix", "({ \"set prefix\": function (newValue) { this._prefix = newValue;\n} })[\"set prefix\"]"))
             object.defineProperty("prefix", descriptor: prefixDescriptor)
           }
         }

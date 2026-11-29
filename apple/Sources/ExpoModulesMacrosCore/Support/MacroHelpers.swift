@@ -28,6 +28,13 @@ internal func literalContent(of literal: StringLiteralExprSyntax) -> String? {
   return swiftStringLiteralContent(value)
 }
 
+/// The value of a string in the form of `literalContent(of:)`, which escapes it for a plain Swift string
+/// literal.
+internal func stringValue(ofLiteralContent content: String) -> String {
+  var parser = Parser("\"\(content)\"")
+  return ExprSyntax.parse(from: &parser).as(StringLiteralExprSyntax.self)?.representedLiteralValue ?? content
+}
+
 /// `value` escaped so it can be placed directly between quotes in a plain Swift string literal.
 internal func swiftStringLiteralContent(_ value: String) -> String {
   return String(swiftStringLiteral(value).dropFirst().dropLast())
@@ -957,9 +964,11 @@ internal func collectProperties(
   let originalBindings = Array((originalVarDecl ?? varDecl).bindings)
 
   return varDecl.bindings.enumerated().compactMap { index, binding in
-    guard let ident = binding.pattern.as(IdentifierPatternSyntax.self),
-      let scripts = propertyScripts(of: binding, in: varDecl)
-    else {
+    guard let ident = binding.pattern.as(IdentifierPatternSyntax.self) else {
+      return nil
+    }
+    let key = JSMemberKey(attribute: attribute, defaultName: withoutBackticks(ident.identifier.text))
+    guard let scripts = propertyScripts(of: binding, in: varDecl, functionName: key.functionName) else {
       return nil
     }
     let originalToken =
@@ -975,7 +984,7 @@ internal func collectProperties(
       ?? binding.initializer.flatMap { inferredLiteralType(of: $0.value) }
     return JSProperty(
       swiftName: swiftName,
-      key: JSMemberKey(attribute: attribute, defaultName: withoutBackticks(swiftName)),
+      key: key,
       valueType: valueType,
       // A literal-inferred type never mentions `Any`, so only an explicit annotation can be free-form.
       freeForm: typeAnnotation.flatMap { freeFormConversion(of: $0.type) },
@@ -993,21 +1002,31 @@ internal func collectProperties(
 /// The evaluated sources of a property binding written in JavaScript (see `propertyScriptCalls`), both
 /// `nil` for a binding written in Swift, or `nil` when the class macro leaves the binding out: one that
 /// uses `#script` in any other way, in a declaration with more than one binding, or with a script that
-/// isn't a string literal. Those are reported by the class macro or by `#script`.
+/// isn't a string literal. Those are reported by the class macro or by `#script`. The getter and the
+/// setter are named as JavaScript names accessors, `get` or `set` and `functionName`, such as `get tag`.
 private func propertyScripts(
   of binding: PatternBindingSyntax,
-  in varDecl: VariableDeclSyntax
+  in varDecl: VariableDeclSyntax,
+  functionName: String
 ) -> (getter: String?, setter: String?)? {
   guard varDecl.bindings.count == 1, let calls = propertyScriptCalls(binding) else {
     return containsScriptCall(binding) ? nil : (nil, nil)
   }
-  guard let getter = evaluatedScriptLiteralContent(of: calls.getter, parameters: []) else {
+  guard let getter = evaluatedScriptLiteralContent(of: calls.getter, name: "get \(functionName)", parameters: [])
+  else {
     return nil
   }
   guard let setterCall = calls.setter else {
     return (getter, nil)
   }
-  guard let setter = evaluatedScriptLiteralContent(of: setterCall.call, parameters: [setterCall.parameter]) else {
+  let setterName = "set \(functionName)"
+  guard
+    let setter = evaluatedScriptLiteralContent(
+      of: setterCall.call,
+      name: setterName,
+      parameters: [setterCall.parameter]
+    )
+  else {
     return nil
   }
   return (getter, setter)
