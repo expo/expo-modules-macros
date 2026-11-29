@@ -66,6 +66,16 @@ struct ExpandCLITests {
   }
 
   @Test
+  func `expand treats arguments after -- as paths rather than flags`() throws {
+    try withTree([("-weird.swift", "@ExpoModule\nfinal class MyModule: Module {}\n")]) { root in
+      let expander = stubExpander()
+      #expect(ScannerCLI.run(arguments: ["expand", "--", "--help"], expander: expander) == 2)
+      let file = root + "/-weird.swift"
+      #expect(ScannerCLI.run(arguments: ["expand", "--diagnostics-only", "--", file], expander: expander) == 0)
+    }
+  }
+
+  @Test
   func `A directory expands the files that use one of the macros, and skips test and dependency directories`() throws {
     try withTree([
       ("ios/MyModule.swift", "@ExpoModule\nfinal class MyModule: Module {}\n"),
