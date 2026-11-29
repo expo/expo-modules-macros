@@ -25,8 +25,8 @@ import SwiftSyntax
 /// A function marked `@JS(symbol: ...)` binds under a symbol instead of a string name (see
 /// `JSMemberKey`).
 ///
-/// A function written in JavaScript, whose body is only `#script("...")`, binds the function that its
-/// script evaluates to instead of a host function (see `ScriptMembers.swift`).
+/// A function written in JavaScript, whose body is only `#script("...")`, binds a JavaScript function
+/// with that body instead of a host function (see `ScriptMembers.swift`).
 internal struct JSFunction {
   let swiftName: String
   /// The key that the function binds under.
@@ -63,7 +63,7 @@ internal struct JSFunction {
   ) {
     self.swiftName = funcDecl.name.text
     self.key = JSMemberKey(attribute: attribute, defaultName: withoutBackticks(funcDecl.name.text))
-    self.script = functionScriptCall(funcDecl).flatMap { evaluatedScriptLiteralContent(of: $0) }
+    self.script = evaluatedFunctionScript(of: funcDecl)
     self.nameToken = (originalFuncDecl ?? funcDecl).name
     let declaredParameters = funcDecl.signature.parameterClause.parameters
     self.parameters = declaredParameters.filter { !isRuntimeParameter($0) }

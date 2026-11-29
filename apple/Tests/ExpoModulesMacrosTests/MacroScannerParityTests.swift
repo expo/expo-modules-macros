@@ -332,22 +332,22 @@ struct MacroScannerParityTests {
       open class Playlist: SharedObject {
         @JS
         func format(separator: String) -> String {
-          #script("function (separator) { return separator; }")
+          #script("return separator;")
         }
 
         @JS(symbol: .iterator)
         func makeIterator() -> JavaScriptObject {
-          #script("function* () {}")
+          #script("return this.titles[Symbol.iterator]();")
         }
 
         @JS
         var volume: Double {
-          get { #script("function () { return 1; }") }
-          set { #script("function (value) {}") }
+          get { #script("return 1;") }
+          set { #script("this._volume = newValue;") }
         }
 
         @JS
-        var tag: String { #script("function () { return 'Playlist'; }") }
+        var tag: String { #script("return 'Playlist';") }
       }
       """
     ]

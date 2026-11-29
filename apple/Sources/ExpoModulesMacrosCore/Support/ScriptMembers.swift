@@ -3,10 +3,11 @@ import SwiftSyntax
 import SwiftSyntaxMacros
 
 // A `@JS` member written in JavaScript is a function whose body is only `#script("...")`, or a computed
-// property whose getter, and setter when it has one, are only `#script("...")`. `#script` expands to
+// property whose getter, and setter when it has one, are only `#script("...")`. The string is the body
+// of a JavaScript function with the parameters of the Swift member. `#script` expands to
 // `fatalError(...)`, so the Swift body type-checks for any type (see `ScriptMacro`). The class macro
-// evaluates each script in its decorate hook and binds the resulting JavaScript function instead of a
-// native one, and its member attribute role marks the member unavailable in Swift.
+// evaluates each function in its decorate hook and binds it instead of a native one, and its member
+// attribute role marks the member unavailable in Swift.
 //
 // `ScriptMacro` reports a use outside a binding class when its lexical context shows one. The lexical
 // context leaves out bodies, accessors and initial values, and differs between compilers, so the class
@@ -38,8 +39,8 @@ internal func soleScriptCall(in statements: CodeBlockItemListSyntax?) -> (any Fr
   return scriptCall(in: item)
 }
 
-/// The JavaScript source of a `#script(...)`: the value of its string literal, or `nil` when the
-/// argument isn't one string literal without interpolation, which `ScriptMacro` reports.
+/// The JavaScript body of a `#script(...)`: the value of its string literal, or `nil` when the argument
+/// isn't one string literal without interpolation, which `ScriptMacro` reports.
 internal func scriptSource(of call: some FreestandingMacroExpansionSyntax) -> String? {
   guard call.trailingClosure == nil, call.additionalTrailingClosures.isEmpty,
     call.arguments.count == 1, let argument = call.arguments.first, argument.label == nil,
@@ -50,13 +51,26 @@ internal func scriptSource(of call: some FreestandingMacroExpansionSyntax) -> St
   return literal.representedLiteralValue
 }
 
-/// The source that the decorate hook evaluates for a `#script(...)`, as the content of a plain Swift
-/// string literal, or `nil` when the argument isn't a string literal (see `scriptSource(of:)`). The
-/// script is put in parentheses, so that `eval` reads a function expression and not a declaration.
-/// The closing parenthesis goes on a new line, so that a line comment at the end of the script doesn't
-/// hide it.
-internal func evaluatedScriptLiteralContent(of call: some FreestandingMacroExpansionSyntax) -> String? {
-  return scriptSource(of: call).map { swiftStringLiteralContent("(\($0)\n)") }
+/// The source that the decorate hook evaluates for a `#script(...)`: a function expression with the
+/// given parameters and the body of the script, as the content of a plain Swift string literal, or `nil`
+/// when the argument isn't a string literal (see `scriptSource(of:)`).
+///
+/// - It's always a `function` (an `async function` for an `async` member), so JavaScript passes the
+///   object that it calls the member on as `this`, which an arrow function wouldn't get.
+/// - It's in parentheses, so that `eval` reads an expression and not a declaration.
+/// - The body starts on the first line, so that the lines of a syntax error or a stack trace are the
+///   lines of the script. The closing brace goes on a new line, so that a line comment at the end of the
+///   body doesn't hide it.
+internal func evaluatedScriptLiteralContent(
+  of call: some FreestandingMacroExpansionSyntax,
+  parameters: [String],
+  isAsync: Bool = false
+) -> String? {
+  guard let body = scriptSource(of: call) else {
+    return nil
+  }
+  let keyword = isAsync ? "async function" : "function"
+  return swiftStringLiteralContent("(\(keyword) (\(parameters.joined(separator: ", "))) { \(body)\n})")
 }
 
 /// The `#script(...)` of a function written in JavaScript, or `nil` when the body isn't only `#script`.
@@ -64,12 +78,60 @@ internal func functionScriptCall(_ funcDecl: FunctionDeclSyntax) -> (any Freesta
   return soleScriptCall(in: funcDecl.body?.statements)
 }
 
-/// The `#script(...)` of the getter and the setter of a property binding written in JavaScript, or
-/// `nil` when it isn't one: a getter-only computed property whose getter is only `#script`, or a
-/// computed property with only a `get` and a `set` accessor, each only `#script`.
+/// The source that the decorate hook evaluates for a function written in JavaScript (see
+/// `evaluatedScriptLiteralContent(of:parameters:isAsync:)`), or `nil` when the function isn't one or its
+/// script isn't a string literal.
+internal func evaluatedFunctionScript(of funcDecl: FunctionDeclSyntax) -> String? {
+  return functionScriptCall(funcDecl).flatMap {
+    evaluatedScriptLiteralContent(
+      of: $0,
+      parameters: scriptParameterNames(of: funcDecl),
+      isAsync: funcDecl.signature.effectSpecifiers?.asyncSpecifier != nil
+    )
+  }
+}
+
+/// The JavaScript parameters of a function written in JavaScript: the internal name of each Swift
+/// parameter, which `scan-exports` also reports to TypeScript. The runtime parameter, which `@JS`
+/// reports, takes no argument from JavaScript, so it's left out.
+internal func scriptParameterNames(of funcDecl: FunctionDeclSyntax) -> [String] {
+  return funcDecl.signature.parameterClause.parameters.filter { !isRuntimeParameter($0) }.map {
+    scriptParameterName(of: $0)
+  }
+}
+
+/// The JavaScript name of a parameter of a function written in JavaScript: its internal name, or `_`
+/// when it has none, which `@JS` reports.
+internal func scriptParameterName(of parameter: FunctionParameterSyntax) -> String {
+  return withoutBackticks((parameter.secondName ?? parameter.firstName).text)
+}
+
+/// The JavaScript parameter of a setter written in JavaScript: the name in `set(name)`, or `newValue`, as
+/// in Swift.
+internal func scriptParameterName(of setter: AccessorDeclSyntax) -> String {
+  return setter.parameters.map { withoutBackticks($0.name.text) } ?? "newValue"
+}
+
+/// The words that JavaScript reserves, which can't name a parameter of a function written in JavaScript.
+/// Swift allows some of them as names, such as `delete` or `typeof`.
+internal let javaScriptReservedWords: Set<String> = [
+  "arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default",
+  "delete", "do", "else", "enum", "eval", "export", "extends", "false", "finally", "for", "function", "if",
+  "implements", "import", "in", "instanceof", "interface", "let", "new", "null", "package", "private",
+  "protected", "public", "return", "static", "super", "switch", "this", "throw", "true", "try", "typeof",
+  "var", "void", "while", "with", "yield",
+]
+
+/// The `#script(...)` of the getter and the setter of a property binding written in JavaScript, with the
+/// JavaScript parameter of the setter, or `nil` when it isn't one: a getter-only computed property whose
+/// getter is only `#script`, or a computed property with only a `get` and a `set` accessor, each only
+/// `#script`.
 internal func propertyScriptCalls(
   _ binding: PatternBindingSyntax
-) -> (getter: any FreestandingMacroExpansionSyntax, setter: (any FreestandingMacroExpansionSyntax)?)? {
+) -> (
+  getter: any FreestandingMacroExpansionSyntax,
+  setter: (call: any FreestandingMacroExpansionSyntax, parameter: String)?
+)? {
   guard binding.initializer == nil, let accessorBlock = binding.accessorBlock else {
     return nil
   }
@@ -78,7 +140,7 @@ internal func propertyScriptCalls(
     return soleScriptCall(in: statements).map { ($0, nil) }
   case .accessors(let accessors):
     var getter: (any FreestandingMacroExpansionSyntax)?
-    var setter: (any FreestandingMacroExpansionSyntax)?
+    var setter: (call: any FreestandingMacroExpansionSyntax, parameter: String)?
     for accessor in accessors {
       guard let call = soleScriptCall(in: accessor.body?.statements) else {
         return nil
@@ -87,7 +149,7 @@ internal func propertyScriptCalls(
       case .keyword(.get):
         getter = call
       case .keyword(.set):
-        setter = call
+        setter = (call, scriptParameterName(of: accessor))
       default:
         return nil
       }

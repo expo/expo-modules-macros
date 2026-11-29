@@ -1852,9 +1852,10 @@ public macro JS(symbol: String, _ options: JSOptions...) =
   #externalMacro(module: "ExpoModulesMacros", type: "JSMacro")
 
 /// The body of a `@JS` function, or of the getter or setter of a `@JS` property, that is written in JavaScript. The
-/// source must evaluate to a function, which gets the object as `this` when JavaScript calls the member.
+/// string is the body of a JavaScript function with the parameters of the member, which gets the object as `this` when
+/// JavaScript calls the member.
 @freestanding(expression)
-public macro script(_ source: String) -> Never =
+public macro script(_ body: String) -> Never =
   #externalMacro(module: "ExpoModulesMacros", type: "ScriptMacro")
 
 @attached(

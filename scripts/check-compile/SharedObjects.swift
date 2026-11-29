@@ -74,9 +74,10 @@ public final class ConstructorPropsObject: SharedObject {
   }
 }
 
-// Members written in JavaScript: a function, a function under a symbol, an `async` function, a getter under a symbol,
-// a property with a getter and a setter, and a static function, next to a native getter. The macro binds the scripts
-// and marks the Swift members unavailable, so nothing reaches the `fatalError` of `#script`.
+// Members written in JavaScript: a function with an argument label, a function under a symbol, an `async` function,
+// a getter under a symbol, a property with a getter and a named setter parameter, and a static function, next to a
+// native getter. The macro binds the scripts and marks the Swift members unavailable, so nothing reaches the
+// `fatalError` of `#script`.
 @SharedObject
 public final class ScriptObject: SharedObject {
   @JS
@@ -84,39 +85,38 @@ public final class ScriptObject: SharedObject {
 
   /// Joins the titles with the separator.
   @JS
-  public func format(separator: String) -> String {
+  public func format(with separator: String) -> String {
     #script(
       """
-      function (separator) {
-        return this.titles.join(separator); // A comment at the end of the script.
-      }
+      const titles = this.titles;
+      return titles.join(separator); // A comment at the end of the script.
       """
     )
   }
 
   @JS(symbol: .iterator)
   public func makeIterator() -> JavaScriptObject {
-    #script("function* () { yield* this.titles; }")
+    #script("return this.titles[Symbol.iterator]();")
   }
 
   @JS
   public func first() async throws -> String {
-    #script("async function () { return this.titles[0]; }")
+    #script("return this.titles[0];")
   }
 
   @JS(symbol: .toStringTag)
   public var tag: String {
-    #script(#"function () { return "Script" + this.constructor.name; }"#)
+    #script(#"return "Script" + this.constructor.name;"#)
   }
 
   @JS
   public var volume: Double {
-    get { #script("function () { return this._volume ?? 1; }") }
-    set { #script("function (value) { this._volume = value; }") }
+    get { #script("return this._volume ?? 1;") }
+    set(level) { #script("this._volume = level;") }
   }
 
   @JS
   public static func make() -> ScriptObject {
-    #script("function () { return new this(); }")
+    #script("return new this();")
   }
 }

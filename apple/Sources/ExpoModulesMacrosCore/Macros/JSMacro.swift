@@ -644,7 +644,9 @@ private func diagnoseCachedOption(
 /// - `.concurrent`, since the script runs on the JavaScript thread;
 /// - `.withAsync`, since the script can return a promise itself;
 /// - `.cached`, since the binding defines the script as the getter;
-/// - a runtime parameter, since JavaScript calls the script directly and no binding passes the runtime.
+/// - a runtime parameter, since JavaScript calls the script directly and no binding passes the runtime;
+/// - a parameter without a name, or with a name that JavaScript reserves, since the script reads each
+///   argument by the name of its parameter.
 private func diagnoseScriptMemberOptions(
   of node: AttributeSyntax,
   on declaration: some DeclSyntaxProtocol,
@@ -667,7 +669,7 @@ private func diagnoseScriptMemberOptions(
       Diagnostic(
         node: option,
         message: JSDiagnosticMessage(
-          "'.withAsync' doesn't apply to a @JS function written in JavaScript: the script can return a promise itself, for example as an 'async function'. Remove '.withAsync'",
+          "'.withAsync' doesn't apply to a @JS function written in JavaScript: the script can return a promise itself, and the script of an 'async' function is the body of an 'async function'. Remove '.withAsync'",
           id: "script-member-with-async",
           severity: .error
         )
@@ -686,16 +688,69 @@ private func diagnoseScriptMemberOptions(
       )
     )
   }
+  if let varDecl = declaration.as(VariableDeclSyntax.self) {
+    for binding in varDecl.bindings {
+      guard case .accessors(let accessors) = binding.accessorBlock?.accessors else {
+        continue
+      }
+      for accessor in accessors {
+        if let parameter = accessor.parameters {
+          diagnoseScriptParameterName(scriptParameterName(of: accessor), at: parameter.name, in: context)
+        }
+      }
+    }
+    return
+  }
   guard let funcDecl = declaration.as(FunctionDeclSyntax.self) else {
     return
   }
-  for parameter in funcDecl.signature.parameterClause.parameters where isRuntimeParameter(parameter) {
+  for parameter in funcDecl.signature.parameterClause.parameters {
+    guard !isRuntimeParameter(parameter) else {
+      context.diagnose(
+        Diagnostic(
+          node: parameter,
+          message: JSDiagnosticMessage(
+            "A @JS function written in JavaScript can't take the JavaScript runtime: JavaScript calls the script directly, so no binding passes the runtime. Remove the parameter",
+            id: "script-member-runtime-parameter",
+            severity: .error
+          )
+        )
+      )
+      continue
+    }
+    diagnoseScriptParameterName(
+      scriptParameterName(of: parameter),
+      at: parameter.secondName ?? parameter.firstName,
+      in: context
+    )
+  }
+}
+
+/// Reports a parameter of a member written in JavaScript that the script can't read: one without a name,
+/// and one whose name JavaScript reserves, such as `delete`.
+private func diagnoseScriptParameterName(
+  _ name: String,
+  at token: TokenSyntax,
+  in context: some MacroExpansionContext
+) {
+  if name == "_" {
     context.diagnose(
       Diagnostic(
-        node: parameter,
+        node: token,
         message: JSDiagnosticMessage(
-          "A @JS function written in JavaScript can't take the JavaScript runtime: JavaScript calls the script directly, so no binding passes the runtime. Remove the parameter",
-          id: "script-member-runtime-parameter",
+          "A parameter of a @JS function written in JavaScript needs a name: the script reads the argument by the name of its parameter. Name the parameter, such as '_ value: Int'",
+          id: "script-member-unnamed-parameter",
+          severity: .error
+        )
+      )
+    )
+  } else if javaScriptReservedWords.contains(name) {
+    context.diagnose(
+      Diagnostic(
+        node: token,
+        message: JSDiagnosticMessage(
+          "'\(name)' can't name a parameter of a @JS member written in JavaScript, since JavaScript reserves the word. Rename the parameter",
+          id: "script-member-reserved-parameter",
           severity: .error
         )
       )

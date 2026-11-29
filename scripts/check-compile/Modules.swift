@@ -200,11 +200,11 @@ public final class EmitterObject: SharedObject, @unchecked Sendable {
 public final class ScriptModule {
   @JS
   public func clamp(_ value: Double, _ low: Double, _ high: Double) -> Double {
-    #script("function (value, low, high) { return Math.min(Math.max(value, low), high); }")
+    #script("return Math.min(Math.max(value, low), high);")
   }
 
   @JS(symbol: "app.describe")
   public var label: String {
-    #script("function () { return 'ScriptModule'; }")
+    #script("return 'ScriptModule';")
   }
 }

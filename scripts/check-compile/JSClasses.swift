@@ -108,11 +108,11 @@ public final class ScriptClass {
 
   @JS("describe")
   public func summary(prefix: String) -> String {
-    #script("function (prefix) { return prefix + this.constructor.name; }")
+    #script("return prefix + this.constructor.name;")
   }
 
   @JS
   public static var version: String {
-    #script("function () { return '1.0'; }")
+    #script("return '1.0';")
   }
 }

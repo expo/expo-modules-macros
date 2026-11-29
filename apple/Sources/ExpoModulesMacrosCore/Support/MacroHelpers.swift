@@ -1001,13 +1001,13 @@ private func propertyScripts(
   guard varDecl.bindings.count == 1, let calls = propertyScriptCalls(binding) else {
     return containsScriptCall(binding) ? nil : (nil, nil)
   }
-  guard let getter = evaluatedScriptLiteralContent(of: calls.getter) else {
+  guard let getter = evaluatedScriptLiteralContent(of: calls.getter, parameters: []) else {
     return nil
   }
   guard let setterCall = calls.setter else {
     return (getter, nil)
   }
-  guard let setter = evaluatedScriptLiteralContent(of: setterCall) else {
+  guard let setter = evaluatedScriptLiteralContent(of: setterCall.call, parameters: [setterCall.parameter]) else {
     return nil
   }
   return (getter, setter)

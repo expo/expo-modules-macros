@@ -76,31 +76,30 @@ struct ScriptMacroTests {
         @JS
         func format(separator: String) -> String {
           #script("""
-            function (separator) {
-              return this.titles.join(separator); // A comment at the end.
-            }
+            const titles = this.titles;
+            return titles.join(separator); // A comment at the end.
             """)
         }
 
         @JS(symbol: .iterator)
         func makeIterator() -> JavaScriptObject {
-          #script("function* () { yield* this.titles; }")
+          #script("return this.titles[Symbol.iterator]();")
         }
 
         @JS(symbol: .toStringTag)
         var tag: String {
-          #script("function () { return 'Playlist'; }")
+          #script("return 'Playlist';")
         }
 
         @JS
         var volume: Double {
-          get { #script("function () { return this._volume ?? 1; }") }
-          set { #script("function (value) { this._volume = value; }") }
+          get { #script("return this._volume ?? 1;") }
+          set(level) { #script("this._volume = level;") }
         }
 
         @JS
         static func make() -> Playlist {
-          #script("function () { return new this(); }")
+          #script("return new this();")
         }
       }
       """#,
@@ -125,7 +124,7 @@ struct ScriptMacroTests {
           @available(*, unavailable, message: "'volume' is implemented in JavaScript")
           var volume: Double {
             get { fatalError("'volume' is implemented in JavaScript") }
-            set { fatalError("'volume' is implemented in JavaScript") }
+            set(level) { fatalError("'volume' is implemented in JavaScript") }
           }
           @available(*, unavailable, message: "'make()' is implemented in JavaScript")
           static func make() -> Playlist {
@@ -146,8 +145,8 @@ struct ScriptMacroTests {
 
           @JavaScriptActor
           public override class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
-            try prototype.setProperty("format", value: runtime.eval(label: "Playlist.prototype.format", "(function (separator) {\n  return this.titles.join(separator); // A comment at the end.\n}\n)"))
-            try prototype.setProperty(JavaScriptPropNameID(runtime, symbol: JavaScriptSymbol.wellKnown(runtime, .iterator)), value: runtime.eval(label: "Playlist.prototype[Symbol.iterator]", "(function* () { yield* this.titles; }\n)"))
+            try prototype.setProperty("format", value: runtime.eval(label: "Playlist.prototype.format", "(function (separator) { const titles = this.titles;\nreturn titles.join(separator); // A comment at the end.\n})"))
+            try prototype.setProperty(JavaScriptPropNameID(runtime, symbol: JavaScriptSymbol.wellKnown(runtime, .iterator)), value: runtime.eval(label: "Playlist.prototype[Symbol.iterator]", "(function () { return this.titles[Symbol.iterator]();\n})"))
             let titlesDescriptor = runtime.createObject()
             titlesDescriptor.setProperty("enumerable", value: true)
             titlesDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
@@ -157,18 +156,18 @@ struct ScriptMacroTests {
             prototype.defineProperty("titles", descriptor: titlesDescriptor)
             let tagDescriptor = runtime.createObject()
             tagDescriptor.setProperty("enumerable", value: true)
-            try tagDescriptor.setProperty("get", value: runtime.eval(label: "get Playlist.prototype[Symbol.toStringTag]", "(function () { return 'Playlist'; }\n)"))
+            try tagDescriptor.setProperty("get", value: runtime.eval(label: "get Playlist.prototype[Symbol.toStringTag]", "(function () { return 'Playlist';\n})"))
             try prototype.defineProperty(JavaScriptSymbol.wellKnown(runtime, .toStringTag), descriptor: tagDescriptor)
             let volumeDescriptor = runtime.createObject()
             volumeDescriptor.setProperty("enumerable", value: true)
-            try volumeDescriptor.setProperty("get", value: runtime.eval(label: "get Playlist.prototype.volume", "(function () { return this._volume ?? 1; }\n)"))
-            try volumeDescriptor.setProperty("set", value: runtime.eval(label: "set Playlist.prototype.volume", "(function (value) { this._volume = value; }\n)"))
+            try volumeDescriptor.setProperty("get", value: runtime.eval(label: "get Playlist.prototype.volume", "(function () { return this._volume ?? 1;\n})"))
+            try volumeDescriptor.setProperty("set", value: runtime.eval(label: "set Playlist.prototype.volume", "(function (level) { this._volume = level;\n})"))
             prototype.defineProperty("volume", descriptor: volumeDescriptor)
           }
 
           @JavaScriptActor
           public override class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
-            try constructor.setProperty("make", value: runtime.eval(label: "Playlist.make", "(function () { return new this(); }\n)"))
+            try constructor.setProperty("make", value: runtime.eval(label: "Playlist.make", "(function () { return new this();\n})"))
           }
         }
         """#
@@ -183,13 +182,13 @@ struct ScriptMacroTests {
       public final class MathModule {
         @JS
         func clamp(_ value: Double, _ low: Double, _ high: Double) -> Double {
-          #script("function (value, low, high) { return Math.min(Math.max(value, low), high); }")
+          #script("return Math.min(Math.max(value, low), high);")
         }
 
         @JS(symbol: "app.describe")
         var label: String {
           get {
-            #script("function () { return 'MathTools'; }")
+            #script("return 'MathTools';")
           }
         }
       }
@@ -217,10 +216,10 @@ struct ScriptMacroTests {
 
           @JavaScriptActor
           public func _decorateModule(object: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
-            try object.setProperty("clamp", value: runtime.eval(label: "MathTools.clamp", "(function (value, low, high) { return Math.min(Math.max(value, low), high); }\n)"))
+            try object.setProperty("clamp", value: runtime.eval(label: "MathTools.clamp", "(function (value, low, high) { return Math.min(Math.max(value, low), high);\n})"))
             let labelDescriptor = runtime.createObject()
             labelDescriptor.setProperty("enumerable", value: true)
-            try labelDescriptor.setProperty("get", value: runtime.eval(label: "get MathTools[app.describe]", "(function () { return 'MathTools'; }\n)"))
+            try labelDescriptor.setProperty("get", value: runtime.eval(label: "get MathTools[app.describe]", "(function () { return 'MathTools';\n})"))
             try object.defineProperty(JavaScriptSymbol.for(runtime, "app.describe"), descriptor: labelDescriptor)
           }
         }
@@ -242,12 +241,12 @@ struct ScriptMacroTests {
 
         @JS("describe")
         func summary(prefix: String) -> String {
-          #script("function (prefix) { return prefix + this.constructor.name; }")
+          #script("return prefix + this.constructor.name;")
         }
 
         @JS
         static var version: String {
-          #script("function () { return '1.0'; }")
+          #script("return '1.0';")
         }
       }
       """,
@@ -278,14 +277,14 @@ struct ScriptMacroTests {
 
           @JavaScriptActor
           public class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
-            try prototype.setProperty("describe", value: runtime.eval(label: "Vector.prototype.describe", "(function (prefix) { return prefix + this.constructor.name; }\n)"))
+            try prototype.setProperty("describe", value: runtime.eval(label: "Vector.prototype.describe", "(function (prefix) { return prefix + this.constructor.name;\n})"))
           }
 
           @JavaScriptActor
           public class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
             let versionDescriptor = runtime.createObject()
             versionDescriptor.setProperty("enumerable", value: true)
-            try versionDescriptor.setProperty("get", value: runtime.eval(label: "get Vector.version", "(function () { return '1.0'; }\n)"))
+            try versionDescriptor.setProperty("get", value: runtime.eval(label: "get Vector.version", "(function () { return '1.0';\n})"))
             constructor.defineProperty("version", descriptor: versionDescriptor)
           }
 
@@ -305,30 +304,34 @@ struct ScriptMacroTests {
   }
 
   @Test
-  func `The evaluated source keeps the value of a raw string, an escape and a multi-line string`() {
+  func `The evaluated function keeps the value of a raw string, an escape and a multi-line string`() {
     assertExpansion(
       #"""
       @ExpoModule
       public final class Strings {
         @JS
         func quote(_ text: String) -> String {
-          #script(#"function (text) { return "\"" + text + "\""; }"#)
+          #script(#"return "\"" + text + "\"";"#)
         }
 
         @JS
         func letter() -> String {
-          #script("function () { return '\u{41}\t'; }")
+          #script("return '\u{41}\t';")
         }
 
         @JS
         func lines() -> [String] {
           #script("""
-            function () {
-              return [
-                'a',
-              ];
-            }
+            return [
+              'a',
+            ];
             """)
+        }
+
+        @JS
+        var prefix: String {
+          get { #script("return this._prefix ?? '';") }
+          set { #script("this._prefix = newValue;") }
         }
       }
       """#,
@@ -346,6 +349,11 @@ struct ScriptMacroTests {
           func lines() -> [String] {
             fatalError("'lines()' is implemented in JavaScript")
           }
+          @available(*, unavailable, message: "'prefix' is implemented in JavaScript")
+          var prefix: String {
+            get { fatalError("'prefix' is implemented in JavaScript") }
+            set { fatalError("'prefix' is implemented in JavaScript") }
+          }
 
           nonisolated public static let _jsName = "Strings"
 
@@ -357,9 +365,14 @@ struct ScriptMacroTests {
 
           @JavaScriptActor
           public func _decorateModule(object: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
-            try object.setProperty("quote", value: runtime.eval(label: "Strings.quote", "(function (text) { return \"\\\"\" + text + \"\\\"\"; }\n)"))
-            try object.setProperty("letter", value: runtime.eval(label: "Strings.letter", "(function () { return 'A\t'; }\n)"))
-            try object.setProperty("lines", value: runtime.eval(label: "Strings.lines", "(function () {\n  return [\n    'a',\n  ];\n}\n)"))
+            try object.setProperty("quote", value: runtime.eval(label: "Strings.quote", "(function (text) { return \"\\\"\" + text + \"\\\"\";\n})"))
+            try object.setProperty("letter", value: runtime.eval(label: "Strings.letter", "(function () { return 'A\t';\n})"))
+            try object.setProperty("lines", value: runtime.eval(label: "Strings.lines", "(function () { return [\n  'a',\n];\n})"))
+            let prefixDescriptor = runtime.createObject()
+            prefixDescriptor.setProperty("enumerable", value: true)
+            try prefixDescriptor.setProperty("get", value: runtime.eval(label: "get Strings.prefix", "(function () { return this._prefix ?? '';\n})"))
+            try prefixDescriptor.setProperty("set", value: runtime.eval(label: "set Strings.prefix", "(function (newValue) { this._prefix = newValue;\n})"))
+            object.defineProperty("prefix", descriptor: prefixDescriptor)
           }
         }
 
@@ -370,7 +383,7 @@ struct ScriptMacroTests {
   }
 
   @Test
-  func `#script reports a source that isn't a string literal, and warns about an arrow function that reads this`() {
+  func `#script reports a body that isn't a string literal`() {
     assertExpansion(
       """
       @ExpoModule
@@ -378,16 +391,6 @@ struct ScriptMacroTests {
         @JS
         func describe() -> String {
           #script(source)
-        }
-
-        @JS
-        func add() -> Int {
-          #script("(a, b) => a + b")
-        }
-
-        @JS
-        func name() -> String {
-          #script("async () => this.name")
         }
       }
       """,
@@ -398,32 +401,15 @@ struct ScriptMacroTests {
           func describe() -> String {
             fatalError("'describe()' is implemented in JavaScript")
           }
-
-          @JS
-          func add() -> Int {
-            fatalError("'add()' is implemented in JavaScript")
-          }
-
-          @JS
-          func name() -> String {
-            fatalError("'name()' is implemented in JavaScript")
-          }
         }
         """,
       diagnostics: [
         DiagnosticSpec(
           message:
-            "#script takes the JavaScript source as one string literal without interpolation: the class macro copies the source into the hook that binds the members, which runs without an instance",
+            "#script takes the JavaScript body as one string literal without interpolation: the class macro copies the body into the hook that binds the members, which runs without an instance",
           line: 5,
           column: 5
-        ),
-        DiagnosticSpec(
-          message:
-            "This arrow function reads 'this', which an arrow function takes from where it's defined, not from the call. So 'this' isn't the object that JavaScript calls the member on. Write a 'function' expression instead, such as 'function () { ... }'",
-          line: 15,
-          column: 13,
-          severity: .warning
-        ),
+        )
       ],
       macroSpecs: scriptOnlySpecs
     )
@@ -438,7 +424,7 @@ struct ScriptMacroTests {
         struct Nested {
           @JS
           func corners() -> Int {
-            #script("function () { return 0; }")
+            #script("return 0;")
           }
         }
       }
@@ -446,19 +432,19 @@ struct ScriptMacroTests {
       extension Shape {
         @JS
         func sides() -> Int {
-          #script("function () { return 0; }")
+          #script("return 0;")
         }
       }
 
       struct Plain {
         @JS
         var area: Double {
-          #script("function () { return 0; }")
+          #script("return 0;")
         }
       }
 
       func area() -> Double {
-        #script("function () { return 0; }")
+        #script("return 0;")
       }
       """,
       expandedSource: """
@@ -507,7 +493,7 @@ struct ScriptMacroTests {
       public final class Shape: SharedObject {
         @JS
         var tag: String {
-          get { #script("function () { return 'Shape'; }") }
+          get { #script("return 'Shape';") }
         }
       }
       """
@@ -540,23 +526,23 @@ struct ScriptMacroTests {
       public final class Shape {
         @JS
         init() {
-          #script("function () {}")
+          #script("return;")
         }
 
         @JS
         var sides: Int = 0 {
           didSet {
-            #script("function () {}")
+            #script("return;")
           }
         }
 
         func area() -> Double {
-          #script("function () { return 0; }")
+          #script("return 0;")
         }
 
         @JS
         func corners() -> [Int] {
-          [1].map { _ in #script("function () {}") }
+          [1].map { _ in #script("return;") }
         }
       }
       """,
@@ -653,20 +639,20 @@ struct ScriptMacroTests {
         @JS
         func size() -> Int {
           print("size")
-          #script("function () { return 0; }")
+          #script("return 0;")
         }
 
         @JS
-        let name: String = #script("function () {}")
+        let name: String = #script("return;")
 
         @JS
         var limit: Int {
-          get { #script("function () { return 1; }") }
+          get { #script("return 1;") }
           set { print(newValue) }
         }
 
         @JS
-        var first: Int { #script("function () { return 1; }") }, second: Int { 2 }
+        var first: Int { #script("return 1;") }, second: Int { 2 }
       }
       """,
       expandedSource: """
@@ -745,28 +731,28 @@ struct ScriptMacroTests {
       """
       @JS(.concurrent)
       func load() async -> String {
-        #script("async function () { return ''; }")
+        #script("return '';")
       }
 
       @JS(.withAsync("fetchAsync"))
       func fetch(in runtime: borrowing JavaScriptRuntime) -> String {
-        #script("function () { return ''; }")
+        #script("return '';")
       }
 
       @JS(.cached)
       var version: String {
-        #script("function () { return '1.0'; }")
+        #script("return '1.0';")
       }
       """,
       expandedSource: """
         func load() async -> String {
-          #script("async function () { return ''; }")
+          #script("return '';")
         }
         func fetch(in runtime: borrowing JavaScriptRuntime) -> String {
-          #script("function () { return ''; }")
+          #script("return '';")
         }
         var version: String {
-          #script("function () { return '1.0'; }")
+          #script("return '1.0';")
         }
         """,
       diagnostics: [
@@ -778,7 +764,7 @@ struct ScriptMacroTests {
         ),
         DiagnosticSpec(
           message:
-            "'.withAsync' doesn't apply to a @JS function written in JavaScript: the script can return a promise itself, for example as an 'async function'. Remove '.withAsync'",
+            "'.withAsync' doesn't apply to a @JS function written in JavaScript: the script can return a promise itself, and the script of an 'async' function is the body of an 'async function'. Remove '.withAsync'",
           line: 6,
           column: 5
         ),
@@ -793,6 +779,54 @@ struct ScriptMacroTests {
             "'.cached' applies only to a getter written in Swift, not to one written in JavaScript. Remove '.cached'",
           line: 11,
           column: 1
+        ),
+      ],
+      macroSpecs: jsOnlySpecs
+    )
+  }
+
+  @Test
+  func `@JS reports a parameter of a member written in JavaScript without a name or with a reserved name`() {
+    assertExpansion(
+      """
+      @JS
+      func shift(_: Int, delete: Int) -> Int {
+        #script("return 0;")
+      }
+
+      @JS
+      var level: Int {
+        get { #script("return 0;") }
+        set(new) { #script("this._level = new;") }
+      }
+      """,
+      expandedSource: """
+        func shift(_: Int, delete: Int) -> Int {
+          #script("return 0;")
+        }
+        var level: Int {
+          get { #script("return 0;") }
+          set(new) { #script("this._level = new;") }
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "A parameter of a @JS function written in JavaScript needs a name: the script reads the argument by the name of its parameter. Name the parameter, such as '_ value: Int'",
+          line: 2,
+          column: 12
+        ),
+        DiagnosticSpec(
+          message:
+            "'delete' can't name a parameter of a @JS member written in JavaScript, since JavaScript reserves the word. Rename the parameter",
+          line: 2,
+          column: 20
+        ),
+        DiagnosticSpec(
+          message:
+            "'new' can't name a parameter of a @JS member written in JavaScript, since JavaScript reserves the word. Rename the parameter",
+          line: 9,
+          column: 7
         ),
       ],
       macroSpecs: jsOnlySpecs

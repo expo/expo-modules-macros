@@ -635,21 +635,21 @@ struct SharedObjectSurfaceTests {
         final class Playlist: SharedObject {
           @JS
           func format(separator: String) -> String {
-            #script("function (separator) { return this.titles.join(separator); }")
+            #script("return this.titles.join(separator);")
           }
 
           @JS
-          var tag: String { #script("function () { return 'Playlist'; }") }
+          var tag: String { #script("return 'Playlist';") }
 
           @JS
           var volume: Double {
-            get { #script("function () { return this._volume ?? 1; }") }
-            set { #script("function (value) { this._volume = value; }") }
+            get { #script("return this._volume ?? 1;") }
+            set { #script("this._volume = newValue;") }
           }
 
           @JS
           static func make() -> Playlist {
-            #script("function () { return new this(); }")
+            #script("return new this();")
           }
         }
         """
