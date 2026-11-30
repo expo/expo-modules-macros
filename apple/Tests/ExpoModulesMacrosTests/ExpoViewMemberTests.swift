@@ -112,6 +112,47 @@ struct ExpoViewMemberTests {
   }
 
   @Test
+  func `A view function that returns Never names the result type in the call`() {
+    assertExpansion(
+      """
+      @ExpoView<PlayerProps>
+      final class PlayerView: ExpoNativeView {
+        @JS func abort() -> Never { fatalError() }
+      }
+      """,
+      expandedSource: """
+        final class PlayerView: ExpoNativeView {
+          func abort() -> Never { fatalError() }
+
+          public typealias Props = PlayerProps
+
+          public nonisolated static var _hasJSMembers: Bool {
+            true
+          }
+
+          @JavaScriptActor
+          public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            prototype.setProperty("abort") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, runtime: borrowing JavaScriptRuntime) in
+              let _view = try NativeViewReference<PlayerView>(this: this, function: "abort", in: runtime)
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "abort", received: arguments.count, required: 0, maximum: 0))
+              }
+              return { _ in
+                try await _view.call { (_self) -> Never in
+                  _self.abort()
+                }
+              }
+            }
+          }
+        }
+
+        extension PlayerView: AnyNativeUIKitView {
+        }
+        """
+    )
+  }
+
+  @Test
   func `The arguments and the result of a view function are asserted Sendable`() {
     assertExpansion(
       """
