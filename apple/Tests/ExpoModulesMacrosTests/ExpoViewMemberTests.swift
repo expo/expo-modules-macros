@@ -112,7 +112,7 @@ struct ExpoViewMemberTests {
   }
 
   @Test
-  func `A view function that returns Never names the result type in the call`() {
+  func `A view function that returns Never is called like one that returns nothing`() {
     assertExpansion(
       """
       @ExpoView<PlayerProps>
@@ -138,9 +138,10 @@ struct ExpoViewMemberTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "abort", received: arguments.count, required: 0, maximum: 0))
               }
               return { _ in
-                try await _view.call { (_self) -> Never in
+                try await _view.call { (_self) -> Void in
                   _self.abort()
                 }
+                return .undefined()
               }
             }
           }

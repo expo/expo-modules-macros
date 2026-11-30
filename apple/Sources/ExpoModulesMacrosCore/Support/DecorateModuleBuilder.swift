@@ -230,7 +230,7 @@ internal struct JSFunction {
     if returnType != nil {
       lines.append(contentsOf: indented("let result = \(call)"))
       lines.append(contentsOf: encodeResultLines().map { "  " + $0 })
-    } else if returnsNever {
+    } else if returnsNever, !isViewCall(receiver) {
       lines.append(contentsOf: indented(call))
     } else {
       lines.append(contentsOf: indented(call))
@@ -271,14 +271,23 @@ internal struct JSFunction {
       "let _view = try NativeViewReference<\(typeName)>(this: this, function: \(key.functionNameLiteral), in: runtime)"
   }
 
+  /// Whether the binding calls the function on a view (see `viewCallExpression(receiver:arity:)`).
+  private func isViewCall(_ receiver: Receiver) -> Bool {
+    if case .view = receiver {
+      return !isAsyncVariant
+    }
+    return false
+  }
+
   /// The call of a view function for the given arity: `_view.call` finds the view on the main actor and
   /// passes it to the closure, which calls the function there. It throws when the view isn't mounted.
   /// The closure captures the decoded arguments, and its result comes back to the JavaScript thread, so
   /// Swift 6 requires them to be `Sendable`, as it does for a `.withAsync` call.
   private func viewCallExpression(receiver: Receiver, arity: Int) -> String {
-    // A function that returns `Never` gets the result type in the closure signature, as the `asyncVariant`
-    // closure does: Swift 6.3 fails to infer it for the generic result of `call`.
-    let signature = returnsNever ? "(_self) -> Never" : "_self"
+    // A function that returns `Never` is called in a closure that returns `Void`, and the body returns
+    // `undefined` after it, like for a function that returns nothing. With `Never` as the generic result of
+    // `call`, Swift 6.3 fails to type-check the binding, or reports the code after the call as never executed.
+    let signature = returnsNever ? "(_self) -> Void" : "_self"
     return """
       try await _view.call { \(signature) in
         \(callExpression(receiver: receiver, arity: arity))
