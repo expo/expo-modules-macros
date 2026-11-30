@@ -1339,6 +1339,33 @@ struct ViewSurfaceTests {
   }
 
   @Test
+  func `Extracts the nonisolated properties of an @ExpoView class`() throws {
+    let view = try #require(
+      surface(
+        """
+        @ExpoView<PlayerProps>
+        public final class PlayerView: ExpoNativeView {
+          @JS public nonisolated var position: Double { 0 }
+          @JS("volume") nonisolated var volumeLevel: Double {
+            get { 1 }
+            set {}
+          }
+          @JS var title: String { "" }
+          @JS nonisolated lazy var label = ""
+          @JS(.cached) nonisolated var subtitle: String { "" }
+          @JS nonisolated static var count: Int { 0 }
+        }
+        """
+      ).views.first
+    )
+
+    // The macro reports a property that isn't `nonisolated`, a `lazy`, `.cached` or static one on a view, and binds
+    // none of them.
+    #expect(view.properties.map(\.jsName) == ["position", "volume"])
+    #expect(view.properties.map(\.isSettable) == [false, true])
+  }
+
+  @Test
   func `Extracts an @ExpoView struct with its props type`() throws {
     let view = try #require(
       surface(
@@ -2263,7 +2290,7 @@ struct RefResolutionTests {
   }
 
   @Test
-  func `Reports the functions of a view like those of a module`() throws {
+  func `Reports the functions and properties of a view like those of a module`() throws {
     let surface = try resolvedSurface(
       """
       enum Status: String, Enumerable { case playing }
@@ -2276,11 +2303,13 @@ struct RefResolutionTests {
       @ExpoModule
       final class CardModule {
         @JS func load(_ options: Options, player: Player?) async throws -> Status { .playing }
+        @JS var status: Status { .playing }
       }
 
       @ExpoView<CardProps>
       final class CardView: ExpoNativeView {
         @JS func load(_ options: Options, player: Player?) async throws -> Status { .playing }
+        @JS nonisolated var status: Status { .playing }
       }
       """
     )
@@ -2289,6 +2318,7 @@ struct RefResolutionTests {
 
     // The refs resolve the same way, and only the `file` and the declaring type differ.
     #expect(view.functions == module.functions)
+    #expect(view.properties == module.properties)
     #expect(view.functions.first?.returns == .ref(name: "Status", refKind: .enum, jsTypeOverride: .string))
   }
 

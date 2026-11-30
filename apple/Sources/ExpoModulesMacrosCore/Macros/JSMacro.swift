@@ -309,9 +309,10 @@ private func diagnosePlacement(
   }
 }
 
-/// Reports a `@JS` member of an `@ExpoView` class that isn't an instance function. `@ExpoView` binds only those:
-/// JavaScript calls a view function on the host instance of one mounted view, and gets a promise, since the
-/// view is available only on the main thread.
+/// Reports a `@JS` member of an `@ExpoView` class that `@ExpoView` doesn't bind. It binds the instance functions,
+/// which JavaScript calls on the host instance of one mounted view and which return a promise, since the view is
+/// on the main actor, and the `nonisolated` instance properties, which JavaScript reads and writes synchronously on
+/// the JavaScript thread (see `viewMembers(of:in:)`).
 private func diagnoseViewMemberPlacement(
   of node: AttributeSyntax,
   on declaration: some DeclSyntaxProtocol,
@@ -319,6 +320,7 @@ private func diagnoseViewMemberPlacement(
 ) {
   let message: String
   let id: String
+  var fixIts: [FixIt] = []
   if let modifiers = declaration.asProtocol(WithModifiersSyntax.self)?.modifiers, isTypeLevel(modifiers) {
     message =
       "A @JS member of a view can't be 'static' or 'class': JavaScript uses the members of a view on one mounted view. Make it an instance member, or move it to the module"
@@ -327,14 +329,45 @@ private func diagnoseViewMemberPlacement(
     message =
       "@JS on an initializer of a view isn't bound to JavaScript: React creates the view when it mounts the component, so JavaScript doesn't construct it. Remove @JS"
     id = "js-view-initializer"
-  } else if declaration.is(VariableDeclSyntax.self) {
-    message =
-      "A @JS property of a view isn't bound to JavaScript: JavaScript reads a property synchronously, and the view is available only on the main thread. Use a @JS function, which returns a promise"
-    id = "js-view-property"
+  } else if let varDecl = declaration.as(VariableDeclSyntax.self) {
+    if isLazy(varDecl.modifiers) {
+      message =
+        "A @JS property of a view can't be 'lazy': JavaScript reads it on the JavaScript thread, and a 'lazy' property stores its first value without a lock. Use a 'nonisolated' computed property"
+      id = "js-view-lazy-property"
+    } else if hasCachedOption(node) {
+      message =
+        "'.cached' doesn't apply to a property of a view: the value comes from the mounted view, so JavaScript reads it each time. Remove '.cached'"
+      id = "js-view-cached-property"
+    } else if !isNonisolated(varDecl.modifiers) {
+      message =
+        "A @JS property of a view must be 'nonisolated': JavaScript reads and writes it synchronously on the JavaScript thread, and the view is isolated to the main actor. Mark the property 'nonisolated' and keep its value in a 'Mutex' or an 'Atomic', or use a @JS function, which returns a promise"
+      id = "js-view-property-isolation"
+      fixIts = [insertNonisolatedFixIt(for: varDecl)]
+    } else {
+      return
+    }
   } else {
     return
   }
-  context.diagnose(Diagnostic(node: node, message: JSDiagnosticMessage(message, id: id, severity: .error)))
+  context.diagnose(
+    Diagnostic(node: node, message: JSDiagnosticMessage(message, id: id, severity: .error), fixIts: fixIts)
+  )
+}
+
+/// The fix-it that marks a property `nonisolated`. The modifier goes after the other modifiers, just before `var` or
+/// `let`, and takes over the leading trivia of the keyword when the property has no other modifier.
+private func insertNonisolatedFixIt(for varDecl: VariableDeclSyntax) -> FixIt {
+  var newDecl = varDecl
+  var modifier = DeclModifierSyntax(name: .keyword(.nonisolated, trailingTrivia: .space))
+  if varDecl.modifiers.isEmpty {
+    modifier.leadingTrivia = varDecl.bindingSpecifier.leadingTrivia
+    newDecl.bindingSpecifier.leadingTrivia = []
+  }
+  newDecl.modifiers.append(modifier)
+  return FixIt(
+    message: JSFixItMessage("Mark the property 'nonisolated'", id: "js-view-insert-nonisolated"),
+    changes: [.replace(oldNode: Syntax(varDecl), newNode: Syntax(newDecl))]
+  )
 }
 
 /// Reports what a `@JS` function of an `@ExpoView` class can't have. `@ExpoView` binds it as an async function

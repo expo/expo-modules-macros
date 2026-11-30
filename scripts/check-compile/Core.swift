@@ -1942,6 +1942,9 @@ extension AnyNativeView {
 @MainActor
 public enum MountedViews {
   public static var views: [Int: AnyObject] = [:]
+
+  /// The views that the synchronous properties find on the JavaScript thread. Core keeps them behind a lock.
+  public nonisolated(unsafe) static var viewsForJavaScriptThread: [Int: AnyObject] = [:]
 }
 
 /// A mounted view. It decodes from the host instance of the view, reading the tag from `__nativeTag`, and finds the
@@ -1969,6 +1972,22 @@ public struct NativeViewReference<View: AnyNativeUIKitView>: Sendable, JavaScrip
       throw DecodingError()
     }
     return try await body(view)
+  }
+
+  /// Finds the mounted view of `this` on the JavaScript thread and calls `body` with it, for a synchronous property.
+  @JavaScriptActor
+  public static func withMountedView<Result>(
+    this: borrowing JavaScriptBorrowedValue,
+    member: String,
+    in runtime: borrowing JavaScriptRuntime,
+    _ body: (View) throws -> Result
+  ) throws -> Result {
+    guard case .number(let tag) = try this.asObject(in: runtime).storage.properties["__nativeTag"],
+      let view = MountedViews.viewsForJavaScriptThread[Int(tag)] as? View
+    else {
+      throw DecodingError()
+    }
+    return try body(view)
   }
 }
 

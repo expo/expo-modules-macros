@@ -122,6 +122,7 @@ struct MacroScannerParityTests {
       @ExpoView<CardProps>("FancyCard")
       public final class CardView: ExpoNativeView {
         @JS("flipOver") func flip(animated: Bool) {}
+        @JS nonisolated var side: String { "front" }
       }
 
       @ExpoView<CardProps>
@@ -206,6 +207,10 @@ struct MacroScannerParityTests {
       #expect(cardView.functions.map(\.isAsync) == [true])
       #expect(expandedSource.contains("prototype.setProperty(\"flipOver\")"))
       #expect(expandedSource.contains("NativeViewReference<CardView>"))
+      // A `nonisolated` property of a UIKit view binds a synchronous accessor.
+      #expect(cardView.properties.map(\.jsName) == ["side"])
+      #expect(expandedSource.contains("prototype.defineProperty(\"side\""))
+      #expect(expandedSource.contains("withMountedView(this: this, member: \"side\""))
     }
   }
 

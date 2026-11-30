@@ -277,6 +277,7 @@ final class SurfaceVisitor: SyntaxVisitor {
           propsType: String(propsType.trimmedDescription.filter { $0 != "`" }),
           propsTypeLookupName: spellingWithoutGenericArguments(of: propsType),
           functions: node.is(ClassDeclSyntax.self) ? collectViewFunctions(members) : [],
+          properties: node.is(ClassDeclSyntax.self) ? collectViewProperties(members) : [],
           accessLevel: accessLevel,
           platforms: platforms,
           file: file
@@ -426,6 +427,30 @@ final class SurfaceVisitor: SyntaxVisitor {
       )
     }
     return functions
+  }
+
+  /// The `@JS` properties of an `@ExpoView` class that the macro binds as synchronous properties: the `nonisolated`
+  /// instance properties written directly in the body, which aren't `lazy` or `.cached` and have no `async` getter.
+  private func collectViewProperties(_ members: MemberBlockItemListSyntax) -> [ExportedProperty] {
+    var properties: [ExportedProperty] = []
+    for member in members {
+      guard let varDecl = member.decl.as(VariableDeclSyntax.self),
+        let attribute = varDecl.attributes.firstAttribute(named: DetectedMacro.js.rawValue),
+        varDecl.modifiers.contains(where: { $0.name.tokenKind == .keyword(.nonisolated) }),
+        !isTypeLevel(varDecl.modifiers),
+        !varDecl.modifiers.contains(where: { $0.name.tokenKind == .keyword(.lazy) }),
+        !hasOption(attribute, named: "cached", optionType: "JSOptions"),
+        !hasAsyncGetter(varDecl)
+      else {
+        continue
+      }
+      let platforms = platformResolver.platforms(of: varDecl)
+      guard !platforms.isEmpty else {
+        continue
+      }
+      properties.append(contentsOf: makeProperties(varDecl: varDecl, attribute: attribute, platforms: platforms))
+    }
+    return properties
   }
 
   /// Builds the `ExportedEvent` for an `@Event var`, applying the same checks

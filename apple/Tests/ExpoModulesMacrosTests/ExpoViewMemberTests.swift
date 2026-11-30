@@ -260,9 +260,10 @@ struct ExpoViewMemberTests {
       diagnostics: [
         DiagnosticSpec(
           message:
-            "A @JS property of a view isn't bound to JavaScript: JavaScript reads a property synchronously, and the view is available only on the main thread. Use a @JS function, which returns a promise",
+            "A @JS property of a view must be 'nonisolated': JavaScript reads and writes it synchronously on the JavaScript thread, and the view is isolated to the main actor. Mark the property 'nonisolated' and keep its value in a 'Mutex' or an 'Atomic', or use a @JS function, which returns a promise",
           line: 3,
-          column: 3
+          column: 3,
+          fixIts: [FixItSpec(message: "Mark the property 'nonisolated'")]
         ),
         DiagnosticSpec(
           message:
@@ -362,6 +363,181 @@ struct ExpoViewMemberTests {
           @JS @MainActor func onMain() {}
         }
         """
+    )
+  }
+
+  @Test
+  func `A nonisolated property of a view binds a synchronous accessor`() {
+    assertExpansion(
+      """
+      @ExpoView<PlayerProps>
+      final class PlayerView: ExpoNativeView {
+        @JS nonisolated var position: Double {
+          positionStore.withLock { $0 }
+        }
+
+        @JS("volume") nonisolated var volumeLevel: Double {
+          get { volumeStore.withLock { $0 } }
+          set { volumeStore.withLock { $0 = newValue } }
+        }
+
+        @JS nonisolated let kind = "player"
+      }
+      """,
+      expandedSource: """
+        final class PlayerView: ExpoNativeView {
+          nonisolated var position: Double {
+            positionStore.withLock { $0 }
+          }
+
+          nonisolated var volumeLevel: Double {
+            get { volumeStore.withLock { $0 } }
+            set { volumeStore.withLock { $0 = newValue } }
+          }
+
+          nonisolated let kind = "player"
+
+          public typealias Props = PlayerProps
+
+          public nonisolated static var _hasJSMembers: Bool {
+            true
+          }
+
+          @JavaScriptActor
+          public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            let positionDescriptor = runtime.createObject()
+            positionDescriptor.setProperty("enumerable", value: true)
+            positionDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let value = try NativeViewReference<PlayerView>.withMountedView(this: this, member: "position", in: runtime) { _self in
+                _self.position
+              }
+              try Double.encode(value, into: result, in: runtime)
+            }
+            prototype.defineProperty("position", descriptor: positionDescriptor)
+            let volumeLevelDescriptor = runtime.createObject()
+            volumeLevelDescriptor.setProperty("enumerable", value: true)
+            volumeLevelDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let value = try NativeViewReference<PlayerView>.withMountedView(this: this, member: "volume", in: runtime) { _self in
+                _self.volumeLevel
+              }
+              try Double.encode(value, into: result, in: runtime)
+            }
+            volumeLevelDescriptor.setProperty("set") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              guard arguments.count >= 1 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "volume", received: arguments.count, required: 1, maximum: 1))
+              }
+              let value = try Double.decode(arguments.borrowedValue(at: 0), in: runtime)
+              try NativeViewReference<PlayerView>.withMountedView(this: this, member: "volume", in: runtime) { _self in
+                _self.volumeLevel = value
+              }
+            }
+            prototype.defineProperty("volume", descriptor: volumeLevelDescriptor)
+            let kindDescriptor = runtime.createObject()
+            kindDescriptor.setProperty("enumerable", value: true)
+            kindDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let value = try NativeViewReference<PlayerView>.withMountedView(this: this, member: "kind", in: runtime) { _self in
+                _self.kind
+              }
+              try String.encode(value, into: result, in: runtime)
+            }
+            prototype.defineProperty("kind", descriptor: kindDescriptor)
+          }
+        }
+
+        extension PlayerView: AnyNativeUIKitView {
+        }
+        """
+    )
+  }
+
+  @Test
+  func `A property of a view that isn't nonisolated gets a fix-it that marks it nonisolated`() {
+    assertExpansion(
+      """
+      @ExpoView<PlayerProps>
+      final class PlayerView: ExpoNativeView {
+        @JS var title: String { "" }
+        @JS public var subtitle: String { "" }
+        @JS
+        var label: String { "" }
+      }
+      """,
+      expandedSource: """
+        final class PlayerView: ExpoNativeView {
+          var title: String { "" }
+          public var subtitle: String { "" }
+          var label: String { "" }
+
+          public typealias Props = PlayerProps
+        }
+
+        extension PlayerView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [3, 4, 5].map { line in
+        DiagnosticSpec(
+          message:
+            "A @JS property of a view must be 'nonisolated': JavaScript reads and writes it synchronously on the JavaScript thread, and the view is isolated to the main actor. Mark the property 'nonisolated' and keep its value in a 'Mutex' or an 'Atomic', or use a @JS function, which returns a promise",
+          line: line,
+          column: 3,
+          fixIts: [FixItSpec(message: "Mark the property 'nonisolated'")]
+        )
+      },
+      fixedSource: """
+        @ExpoView<PlayerProps>
+        final class PlayerView: ExpoNativeView {
+          @JS nonisolated var title: String { "" }
+          @JS public nonisolated var subtitle: String { "" }
+          @JS
+          nonisolated var label: String { "" }
+        }
+        """
+    )
+  }
+
+  @Test
+  func `A lazy, cached or static property of a view is reported and left out`() {
+    assertExpansion(
+      """
+      @ExpoView<PlayerProps>
+      final class PlayerView: ExpoNativeView {
+        @JS nonisolated lazy var title = ""
+        @JS(.cached) nonisolated var subtitle: String { "" }
+        @JS nonisolated static var count: Int { 0 }
+      }
+      """,
+      expandedSource: """
+        final class PlayerView: ExpoNativeView {
+          nonisolated lazy var title = ""
+          nonisolated var subtitle: String { "" }
+          nonisolated static var count: Int { 0 }
+
+          public typealias Props = PlayerProps
+        }
+
+        extension PlayerView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "A @JS property of a view can't be 'lazy': JavaScript reads it on the JavaScript thread, and a 'lazy' property stores its first value without a lock. Use a 'nonisolated' computed property",
+          line: 3,
+          column: 3
+        ),
+        DiagnosticSpec(
+          message:
+            "'.cached' doesn't apply to a property of a view: the value comes from the mounted view, so JavaScript reads it each time. Remove '.cached'",
+          line: 4,
+          column: 3
+        ),
+        DiagnosticSpec(
+          message:
+            "A @JS member of a view can't be 'static' or 'class': JavaScript uses the members of a view on one mounted view. Make it an instance member, or move it to the module",
+          line: 5,
+          column: 3
+        ),
+      ]
     )
   }
 
