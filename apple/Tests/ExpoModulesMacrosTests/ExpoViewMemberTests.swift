@@ -408,7 +408,7 @@ struct ExpoViewMemberTests {
             let positionDescriptor = runtime.createObject()
             positionDescriptor.setProperty("enumerable", value: true)
             positionDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
-              let value = try NativeViewReference<PlayerView>.withMountedView(this: this, member: "position", in: runtime) { _self in
+              let value = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView { _self in
                 _self.position
               }
               try Double.encode(value, into: result, in: runtime)
@@ -417,7 +417,7 @@ struct ExpoViewMemberTests {
             let volumeLevelDescriptor = runtime.createObject()
             volumeLevelDescriptor.setProperty("enumerable", value: true)
             volumeLevelDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
-              let value = try NativeViewReference<PlayerView>.withMountedView(this: this, member: "volume", in: runtime) { _self in
+              let value = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView { _self in
                 _self.volumeLevel
               }
               try Double.encode(value, into: result, in: runtime)
@@ -427,7 +427,7 @@ struct ExpoViewMemberTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "volume", received: arguments.count, required: 1, maximum: 1))
               }
               let value = try Double.decode(arguments.borrowedValue(at: 0), in: runtime)
-              try NativeViewReference<PlayerView>.withMountedView(this: this, member: "volume", in: runtime) { _self in
+              try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView { _self in
                 _self.volumeLevel = value
               }
             }
@@ -435,7 +435,7 @@ struct ExpoViewMemberTests {
             let kindDescriptor = runtime.createObject()
             kindDescriptor.setProperty("enumerable", value: true)
             kindDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
-              let value = try NativeViewReference<PlayerView>.withMountedView(this: this, member: "kind", in: runtime) { _self in
+              let value = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView { _self in
                 _self.kind
               }
               try String.encode(value, into: result, in: runtime)

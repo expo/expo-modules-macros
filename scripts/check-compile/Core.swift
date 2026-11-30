@@ -1974,17 +1974,10 @@ public struct NativeViewReference<View: AnyNativeUIKitView>: Sendable, JavaScrip
     return try await body(view)
   }
 
-  /// Finds the mounted view of `this` on the JavaScript thread and calls `body` with it, for a synchronous property.
+  /// Finds the mounted view on the JavaScript thread and calls `body` with it, for a synchronous property.
   @JavaScriptActor
-  public static func withMountedView<Result>(
-    this: borrowing JavaScriptBorrowedValue,
-    member: String,
-    in runtime: borrowing JavaScriptRuntime,
-    _ body: (View) throws -> Result
-  ) throws -> Result {
-    guard case .number(let tag) = try this.asObject(in: runtime).storage.properties["__nativeTag"],
-      let view = MountedViews.viewsForJavaScriptThread[Int(tag)] as? View
-    else {
+  public func withMountedView<Result>(_ body: (View) throws -> Result) throws -> Result {
+    guard let view = MountedViews.viewsForJavaScriptThread[tag] as? View else {
       throw DecodingError()
     }
     return try body(view)

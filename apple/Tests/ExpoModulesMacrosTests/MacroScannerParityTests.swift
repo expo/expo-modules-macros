@@ -210,7 +210,7 @@ struct MacroScannerParityTests {
       // A `nonisolated` property of a UIKit view binds a synchronous accessor.
       #expect(cardView.properties.map(\.jsName) == ["side"])
       #expect(expandedSource.contains("prototype.defineProperty(\"side\""))
-      #expect(expandedSource.contains("withMountedView(this: this, member: \"side\""))
+      #expect(expandedSource.contains("NativeViewReference<CardView>.decode(this, in: runtime).withMountedView"))
     }
   }
 
