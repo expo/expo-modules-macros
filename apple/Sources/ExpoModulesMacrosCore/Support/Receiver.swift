@@ -21,9 +21,9 @@ internal enum Receiver {
   /// A `static`/`class` member of the given concrete type; the closure captures nothing and calls the
   /// Swift member on the type itself, ignoring `this`.
   case staticMember(typeName: String)
-  /// A view of the given concrete type; the closure captures nothing. It reads the tag of the view from
-  /// `this` into `_view` (a `NativeViewReference`), and calls the function on the main actor, where
-  /// `_view` passes the view to the call as `_self`.
+  /// A view of the given concrete type; the closure captures nothing. It decodes `this` into `_view` (a
+  /// `NativeViewReference`), and calls the function on the main actor, where `_view` passes the view to
+  /// the call as `_self`.
   case view(typeName: String)
 
   /// The expression the body calls members on: `self` for a module, `_self` (bound by `unwrapStatement`)

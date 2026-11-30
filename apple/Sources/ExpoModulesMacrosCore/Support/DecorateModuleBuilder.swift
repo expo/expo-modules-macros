@@ -263,12 +263,10 @@ internal struct JSFunction {
     return "\(tryKeyword)\(awaitKeyword)\(receiver.callee).\(swiftName)(\(callArguments(arity: arity)))"
   }
 
-  /// The statement that reads the view from the JS `this` of a view function into `_view`, in the
-  /// synchronous decode phase. It throws when `this` isn't a view. The function name is part of the
-  /// errors of `NativeViewReference`.
+  /// The statement that decodes the view from the JS `this` of a view function into `_view`, in the
+  /// synchronous decode phase. It throws when `this` isn't a view.
   private func viewReferenceStatement(typeName: String) -> String {
-    return
-      "let _view = try NativeViewReference<\(typeName)>(this: this, function: \(key.functionNameLiteral), in: runtime)"
+    return "let _view = try NativeViewReference<\(typeName)>.decode(this, in: runtime)"
   }
 
   /// Whether the binding calls the function on a view (see `viewCallExpression(receiver:arity:)`).

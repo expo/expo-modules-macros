@@ -63,7 +63,7 @@ struct ExpoViewMemberTests {
           @JavaScriptActor
           public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
             prototype.setProperty("play") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, runtime: borrowing JavaScriptRuntime) in
-              let _view = try NativeViewReference<PlayerView>(this: this, function: "play", in: runtime)
+              let _view = try NativeViewReference<PlayerView>.decode(this, in: runtime)
               guard arguments.count == 0 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "play", received: arguments.count, required: 0, maximum: 0))
               }
@@ -75,7 +75,7 @@ struct ExpoViewMemberTests {
               }
             }
             prototype.setProperty("seekTo") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, runtime: borrowing JavaScriptRuntime) in
-              let _view = try NativeViewReference<PlayerView>(this: this, function: "seekTo", in: runtime)
+              let _view = try NativeViewReference<PlayerView>.decode(this, in: runtime)
               guard arguments.count >= 1 && arguments.count <= 2 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "seekTo", received: arguments.count, required: 1, maximum: 2))
               }
@@ -133,7 +133,7 @@ struct ExpoViewMemberTests {
           @JavaScriptActor
           public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
             prototype.setProperty("abort") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, runtime: borrowing JavaScriptRuntime) in
-              let _view = try NativeViewReference<PlayerView>(this: this, function: "abort", in: runtime)
+              let _view = try NativeViewReference<PlayerView>.decode(this, in: runtime)
               guard arguments.count == 0 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "abort", received: arguments.count, required: 0, maximum: 0))
               }
@@ -175,7 +175,7 @@ struct ExpoViewMemberTests {
           @JavaScriptActor
           public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
             prototype.setProperty("load") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, runtime: borrowing JavaScriptRuntime) in
-              let _view = try NativeViewReference<PlayerView>(this: this, function: "load", in: runtime)
+              let _view = try NativeViewReference<PlayerView>.decode(this, in: runtime)
               guard arguments.count == 1 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "load", received: arguments.count, required: 1, maximum: 1))
               }
@@ -329,7 +329,7 @@ struct ExpoViewMemberTests {
           @JavaScriptActor
           public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
             prototype.setProperty("onMain") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, runtime: borrowing JavaScriptRuntime) in
-              let _view = try NativeViewReference<PlayerView>(this: this, function: "onMain", in: runtime)
+              let _view = try NativeViewReference<PlayerView>.decode(this, in: runtime)
               guard arguments.count == 0 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "onMain", received: arguments.count, required: 0, maximum: 0))
               }
@@ -417,7 +417,7 @@ struct ExpoViewMemberTests {
           @JavaScriptActor
           public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
             prototype.setProperty("constructor") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, runtime: borrowing JavaScriptRuntime) in
-              let _view = try NativeViewReference<PlayerView>(this: this, function: "constructor", in: runtime)
+              let _view = try NativeViewReference<PlayerView>.decode(this, in: runtime)
               guard arguments.count == 0 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "constructor", received: arguments.count, required: 0, maximum: 0))
               }

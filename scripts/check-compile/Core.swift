@@ -1944,21 +1944,23 @@ public enum MountedViews {
   public static var views: [Int: AnyObject] = [:]
 }
 
-/// A mounted view that JavaScript calls a view function on. It reads the tag of the view from the `__nativeTag` of
-/// `this`, and finds the view on the main actor.
-public struct NativeViewReference<View: AnyNativeUIKitView>: Sendable {
+/// A mounted view. It decodes from the host instance of the view, reading the tag from `__nativeTag`, and finds the
+/// view on the main actor.
+public struct NativeViewReference<View: AnyNativeUIKitView>: Sendable, JavaScriptDecodable {
   public let tag: Int
 
+  public static var decodableKinds: JavaScriptValueKinds {
+    return .object
+  }
+
   @JavaScriptActor
-  public init(
-    this: borrowing JavaScriptBorrowedValue,
-    function functionName: String,
-    in runtime: borrowing JavaScriptRuntime
-  ) throws {
-    guard case .number(let tag) = try this.asObject(in: runtime).storage.properties["__nativeTag"] else {
+  public static func decode(_ value: borrowing JavaScriptBorrowedValue, in runtime: borrowing JavaScriptRuntime) throws
+    -> Self
+  {
+    guard case .number(let tag) = try value.asObject(in: runtime).storage.properties["__nativeTag"] else {
       throw DecodingError()
     }
-    self.tag = Int(tag)
+    return Self(tag: Int(tag))
   }
 
   @MainActor
