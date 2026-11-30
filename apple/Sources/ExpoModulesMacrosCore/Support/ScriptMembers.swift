@@ -434,7 +434,7 @@ private enum ScriptMemberMessage: String, ExpoDiagnosticMessage {
         "#script works only in a @JS member: the class macro binds only the @JS members, so JavaScript wouldn't get this one. Add @JS to the member"
     case .storedProperty:
       return
-        "#script can't be the initial value of a stored property: Swift runs the initial value for each instance, and a stored property can't be unavailable in Swift. Make the property computed, such as 'var name: String { #script(\"function () { ... }\") }'"
+        "#script can't be the initial value of a stored property: Swift runs the initial value for each instance, and a stored property can't be unavailable in Swift. Make the property computed, such as 'var name: String { #script(\"return ...;\") }'"
     case .observer:
       return
         "#script can't be in a property observer: a property with observers is stored. Make the property computed, with #script in its getter"

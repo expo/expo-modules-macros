@@ -716,7 +716,7 @@ struct ScriptMacroTests {
         DiagnosticSpec(message: placementMessage, line: 6, column: 5),
         DiagnosticSpec(
           message:
-            "#script can't be the initial value of a stored property: Swift runs the initial value for each instance, and a stored property can't be unavailable in Swift. Make the property computed, such as 'var name: String { #script(\"function () { ... }\") }'",
+            "#script can't be the initial value of a stored property: Swift runs the initial value for each instance, and a stored property can't be unavailable in Swift. Make the property computed, such as 'var name: String { #script(\"return ...;\") }'",
           line: 10,
           column: 22
         ),
