@@ -1918,11 +1918,55 @@ public protocol AnyNativeView {
   associatedtype Props: AnyViewProps
 
   nonisolated static var _jsName: String { get }
+
+  nonisolated static var _hasJSMembers: Bool { get }
+
+  @JavaScriptActor
+  static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws
 }
 
 extension AnyNativeView {
   public nonisolated static var _jsName: String {
     return String(describing: self)
+  }
+
+  public nonisolated static var _hasJSMembers: Bool {
+    return false
+  }
+
+  @JavaScriptActor
+  public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {}
+}
+
+/// The mounted UIKit views by their React tag, in place of the component view registry of React Native.
+@MainActor
+public enum MountedViews {
+  public static var views: [Int: AnyObject] = [:]
+}
+
+/// A mounted view that JavaScript calls a view function on. It reads the tag of the view from the `__nativeTag` of
+/// `this`, and finds the view on the main actor.
+public struct NativeViewReference<View: AnyNativeUIKitView>: Sendable {
+  public let tag: Int
+
+  @JavaScriptActor
+  public init(
+    this: borrowing JavaScriptBorrowedValue,
+    function functionName: String,
+    in runtime: borrowing JavaScriptRuntime
+  ) throws {
+    guard case .number(let tag) = try this.asObject(in: runtime).storage.properties["__nativeTag"] else {
+      throw DecodingError()
+    }
+    self.tag = Int(tag)
+  }
+
+  @MainActor
+  public func call<Result>(_ body: @MainActor (View) async throws -> sending Result) async throws -> sending Result {
+    guard let view = MountedViews.views[tag] as? View else {
+      throw DecodingError()
+    }
+    return try await body(view)
   }
 }
 
@@ -1974,7 +2018,10 @@ public protocol AnyNativeSwiftUIView: AnyNativeView, SwiftUI.View {
   named(props),
   named(children),
   named(appContext),
-  named(init)
+  named(init),
+  named(_hasJSMembers),
+  named(_decorateView),
+  named(_assertTypesConformance)
 )
 @attached(extension, conformances: AnyNativeUIKitView, AnyNativeSwiftUIView)
 public macro ExpoView<Props: AnyViewProps>(_ name: String? = nil) =
