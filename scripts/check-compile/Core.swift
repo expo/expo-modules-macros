@@ -6,9 +6,12 @@
 // the views of `Views.swift` use. `AnyJavaScriptClass` has the hooks that core requires,
 // `SharedObject` keeps the hooks of `ios/Core/SharedObjects/SharedObject.swift`, `Record` keeps
 // `ios/Core/Records/Record.swift`, and `AnyModule` / `EventEmitter` keep the module and event
-// hooks. `check-compile.js` builds this file as the `Core` module, with library evolution.
+// hooks. `_ViewPropertyMutex` keeps the API of `ios/Core/Views/v2/ViewPropertyMutex.swift`, with the `Mutex` of the
+// Synchronization framework in place of core's backport. `check-compile.js` builds this file as the `Core` module,
+// with library evolution.
 
 import SwiftUI
+import Synchronization
 
 // MARK: - ExpoModulesJSI
 
@@ -1947,6 +1950,28 @@ public enum MountedViews {
   public nonisolated(unsafe) static var viewsForJavaScriptThread: [Int: AnyObject] = [:]
 }
 
+/// The value of a `nonisolated` stored `@JS` property of a view, which `@_ViewPropertyStorage` keeps in a mutex.
+@frozen
+public struct _ViewPropertyMutex<Value: Sendable>: ~Copyable, Sendable {
+  @usableFromInline
+  internal let mutex: Mutex<Value>
+
+  @inlinable
+  public init(_ value: Value) {
+    mutex = Mutex(value)
+  }
+
+  @inlinable
+  public borrowing func load() -> Value {
+    return mutex.withLock { $0 }
+  }
+
+  @inlinable
+  public borrowing func store(_ value: Value) {
+    mutex.withLock { $0 = value }
+  }
+}
+
 /// A mounted view. It decodes from the host instance of the view, reading the tag from `__nativeTag`, and finds the
 /// view on the main actor.
 public struct NativeViewReference<View: AnyNativeUIKitView>: Sendable, JavaScriptDecodable {
@@ -2041,6 +2066,10 @@ public protocol AnyNativeSwiftUIView: AnyNativeView, SwiftUI.View {
 @attached(extension, conformances: AnyNativeUIKitView, AnyNativeSwiftUIView)
 public macro ExpoView<Props: AnyViewProps>(_ name: String? = nil) =
   #externalMacro(module: "ExpoModulesMacros", type: "ExpoViewMacro")
+
+@attached(peer, names: prefixed(_))
+@attached(accessor, names: named(init), named(get), named(set))
+public macro _ViewPropertyStorage() = #externalMacro(module: "ExpoModulesMacros", type: "ViewPropertyStorageMacro")
 
 // MARK: - Generic use, as in `ViewPropsDecoder`
 

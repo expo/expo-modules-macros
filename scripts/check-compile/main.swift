@@ -288,6 +288,24 @@ func checkViewFunctions() async throws -> [String] {
   return failures
 }
 
+// Checks a `nonisolated` stored property of `Views.swift`, which `@ExpoView` keeps in a mutex: its initial value, and
+// the value that the view sets on the main actor.
+@MainActor
+func checkViewPropertyStorage() -> [String] {
+  var failures: [String] = []
+  func expect<T: Equatable>(_ actual: T, _ expected: T, _ label: String) {
+    if actual != expected {
+      failures.append("\(label): \(actual) isn't \(expected)")
+    }
+  }
+
+  let player = PlayerView()
+  expect(player.position, 0, "PlayerView.position")
+  player.didSeek(to: 42)
+  expect(player.position, 42, "PlayerView.position after didSeek(to:)")
+  return failures
+}
+
 // Checks the places of the shared objects of `SharedObjects.swift` in the JavaScript class chain.
 func checkSharedObjects() -> [String] {
   var failures: [String] = []
@@ -757,8 +775,8 @@ func checkScriptMembers() throws -> [String] {
 }
 
 let failures =
-  try await check() + checkViews() + checkViewFunctions() + checkSharedObjects() + checkJSClasses() + checkRecords()
-  + checkUnions()
+  try await check() + checkViews() + checkViewFunctions() + checkViewPropertyStorage() + checkSharedObjects()
+  + checkJSClasses() + checkRecords() + checkUnions()
   + checkModuleRegistration() + checkModules() + checkScriptMembers()
 for failure in failures {
   print("error: \(failure)")
