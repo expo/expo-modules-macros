@@ -6,7 +6,7 @@
 // the views of `Views.swift` use. `AnyJavaScriptClass` has the hooks that core requires,
 // `SharedObject` keeps the hooks of `ios/Core/SharedObjects/SharedObject.swift`, `Record` keeps
 // `ios/Core/Records/Record.swift`, and `AnyModule` / `EventEmitter` keep the module and event
-// hooks. `_MutexStorage` keeps the API of `ios/Synchronization/MutexStorage.swift`, with the `Mutex` of the
+// hooks. `_Mutex` is a typealias, as in `ios/Core/ExpoModulesMacros.swift`, of the `Mutex` of the
 // Synchronization framework in place of core's backport. `check-compile.js` builds this file as the `Core` module,
 // with library evolution.
 
@@ -1950,27 +1950,8 @@ public enum MountedViews {
   public nonisolated(unsafe) static var viewsForJavaScriptThread: [Int: AnyObject] = [:]
 }
 
-/// The value of a `nonisolated` stored `@JS` property of a view, which `@_MutexStored` keeps in a mutex.
-@frozen
-public struct _MutexStorage<Value: Sendable>: ~Copyable, Sendable {
-  @usableFromInline
-  internal let mutex: Mutex<Value>
-
-  @inlinable
-  public init(_ value: Value) {
-    mutex = Mutex(value)
-  }
-
-  @inlinable
-  public borrowing func load() -> Value {
-    return mutex.withLock { $0 }
-  }
-
-  @inlinable
-  public borrowing func store(_ value: Value) {
-    mutex.withLock { $0 = value }
-  }
-}
+/// The mutex of a `nonisolated` stored `@JS` property of a view, which `@_MutexStored` declares.
+public typealias _Mutex<Value: Sendable> = Mutex<Value>
 
 /// A mounted view. It decodes from the host instance of the view, reading the tag from `__nativeTag`, and finds the
 /// view on the main actor.

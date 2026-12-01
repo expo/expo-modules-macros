@@ -13,23 +13,24 @@ import SwiftSyntaxMacros
 ///   @JS nonisolated var position: Double = 0 {
 ///     @storageRestrictions(initializes: _position)
 ///     init(initialValue) {
-///       _position = _MutexStorage(initialValue)
+///       _position = _Mutex(initialValue)
 ///     }
 ///     get {
-///       _position.load()
+///       _position.withLock { $0 }
 ///     }
 ///     set {
-///       _position.store(newValue)
+///       _position.withLock { $0 = newValue }
 ///     }
 ///   }
 ///
-///   private let _position: _MutexStorage<Double>
+///   private let _position: _Mutex<Double>
 ///
 /// The accessors make the property computed, so the compiler accepts `nonisolated` on it. The `init` accessor takes
-/// the initial value, and also a value that an initializer of the view sets. `_MutexStorage` is a type of core
-/// that keeps the value in a `Mutex` and requires it to be `Sendable`. The expansion doesn't name `Mutex`: core's
-/// `Mutex` is deprecated from iOS 18, and a file that imports the Synchronization framework sees two types with that
-/// name. Each read and each write takes the lock once, so `position += 1` isn't atomic.
+/// the initial value, and also a value that an initializer of the view sets. `_Mutex` is a typealias of core for its
+/// `Mutex`, which requires the value to be `Sendable`. The expansion doesn't name `Mutex`: core's `Mutex` is
+/// deprecated from iOS 18, and a file that imports the Synchronization framework sees two types with that name. A
+/// reference through the typealias has neither problem. Each read and each write takes the lock once, so
+/// `position += 1` isn't atomic.
 ///
 /// The macro gets the type of the mutex from the type annotation or from a literal initial value. It expands to
 /// nothing on a declaration without one property, with `willSet` or `didSet`, or without such a type: `@ExpoView`
@@ -43,7 +44,7 @@ public struct MutexStoredMacro: PeerMacro, AccessorMacro {
     guard let storage = StoredProperty(declaration) else {
       return []
     }
-    return ["private let \(raw: storage.name): _MutexStorage<\(raw: storage.valueType)>"]
+    return ["private let \(raw: storage.name): _Mutex<\(raw: storage.valueType)>"]
   }
 
   public static func expansion(
@@ -58,11 +59,11 @@ public struct MutexStoredMacro: PeerMacro, AccessorMacro {
       """
       @storageRestrictions(initializes: \(raw: storage.name))
       init(initialValue) {
-        \(raw: storage.name) = _MutexStorage(initialValue)
+        \(raw: storage.name) = _Mutex(initialValue)
       }
       """,
-      "get { \(raw: storage.name).load() }",
-      "set { \(raw: storage.name).store(newValue) }",
+      "get { \(raw: storage.name).withLock { $0 } }",
+      "set { \(raw: storage.name).withLock { $0 = newValue } }",
     ]
   }
 }

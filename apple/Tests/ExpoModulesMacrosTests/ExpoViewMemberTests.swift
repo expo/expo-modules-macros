@@ -533,31 +533,39 @@ struct ExpoViewMemberTests {
           nonisolated var position: Double {
             @storageRestrictions(initializes: _position)
             init(initialValue) {
-              _position = _MutexStorage(initialValue)
+              _position = _Mutex(initialValue)
             }
             get {
-              _position.load()
+              _position.withLock {
+                $0
+              }
             }
             set {
-              _position.store(newValue)
+              _position.withLock {
+                $0 = newValue
+              }
             }
           }
 
-          private let _position: _MutexStorage<Double>
+          private let _position: _Mutex<Double>
           public nonisolated var volume {
             @storageRestrictions(initializes: _volume)
             init(initialValue) {
-              _volume = _MutexStorage(initialValue)
+              _volume = _Mutex(initialValue)
             }
             get {
-              _volume.load()
+              _volume.withLock {
+                $0
+              }
             }
             set {
-              _volume.store(newValue)
+              _volume.withLock {
+                $0 = newValue
+              }
             }
           }
 
-          private let _volume: _MutexStorage<Double>
+          private let _volume: _Mutex<Double>
           nonisolated(unsafe) var rate = 1.0
 
           public typealias Props = PlayerProps
@@ -645,17 +653,21 @@ struct ExpoViewMemberTests {
           nonisolated var label: String! {
             @storageRestrictions(initializes: _label)
             init(initialValue) {
-              _label = _MutexStorage(initialValue)
+              _label = _Mutex(initialValue)
             }
             get {
-              _label.load()
+              _label.withLock {
+                $0
+              }
             }
             set {
-              _label.store(newValue)
+              _label.withLock {
+                $0 = newValue
+              }
             }
           }
 
-          private let _label: _MutexStorage<String?>
+          private let _label: _Mutex<String?>
 
           public typealias Props = PlayerProps
 
@@ -706,17 +718,21 @@ struct ExpoViewMemberTests {
           nonisolated var position: Double {
             @storageRestrictions(initializes: _position)
             init(initialValue) {
-              _position = _MutexStorage(initialValue)
+              _position = _Mutex(initialValue)
             }
             get {
-              _position.load()
+              _position.withLock {
+                $0
+              }
             }
             set {
-              _position.store(newValue)
+              _position.withLock {
+                $0 = newValue
+              }
             }
           }
 
-          private let _position: _MutexStorage<Double>
+          private let _position: _Mutex<Double>
 
           public typealias Props = PlayerProps
 
