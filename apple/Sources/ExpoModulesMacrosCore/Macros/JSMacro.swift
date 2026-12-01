@@ -378,7 +378,7 @@ private func storedViewPropertyDiagnostic(
   switch problem {
   case .missingIsolation:
     var fixIts: [FixIt] = []
-    if viewPropertyStorageProblem(of: varDecl) == nil {
+    if mutexStorageProblem(of: varDecl) == nil {
       fixIts.append(insertNonisolatedFixIt(for: varDecl))
     }
     fixIts.append(insertJavaScriptActorFixIt(for: varDecl))
@@ -391,6 +391,12 @@ private func storedViewPropertyDiagnostic(
     return (
       "Declare each 'nonisolated' stored @JS property of a view on its own: @ExpoView keeps the value of each one in its own mutex",
       "js-view-nonisolated-property-count",
+      []
+    )
+  case .storage(.referenceOwnership):
+    return (
+      "A 'nonisolated' stored @JS property of a view can't be 'weak' or 'unowned': @ExpoView keeps its value in a mutex, which would keep a strong reference. Make the reference strong, or isolate the property to '@JavaScriptActor' instead of 'nonisolated'",
+      "js-view-nonisolated-property-ownership",
       []
     )
   case .storage(.observers):

@@ -158,8 +158,8 @@ private func isStoredVariable(_ varDecl: VariableDeclSyntax) -> Bool {
 /// writes a `@JS` instance property of a view synchronously on the JavaScript thread, so the binding uses it there,
 /// while the view is isolated to the main actor:
 ///
-/// - A `nonisolated` stored `var` gets `@_ViewPropertyStorage`, which keeps its value in a mutex, so that the view
-///   and JavaScript share it (see `ViewPropertyStorageMacro`).
+/// - A `nonisolated` stored `var` gets `@_MutexStored`, which keeps its value in a mutex, so that the view
+///   and JavaScript share it (see `MutexStoredMacro`).
 /// - A computed property or a `let` that doesn't choose its isolation, with `nonisolated` or a global actor, gets
 ///   `@JavaScriptActor`.
 ///
@@ -179,12 +179,12 @@ internal func viewMemberAttribute(for member: some DeclSyntaxProtocol) -> Attrib
   }
   guard !isLazy(varDecl.modifiers),
     isCheckedNonisolated(varDecl.modifiers),
-    viewPropertyStorageProblem(of: varDecl) == nil,
-    varDecl.attributes.firstAttribute(named: "_ViewPropertyStorage") == nil
+    mutexStorageProblem(of: varDecl) == nil,
+    varDecl.attributes.firstAttribute(named: "_MutexStored") == nil
   else {
     return nil
   }
-  return "@_ViewPropertyStorage"
+  return "@_MutexStored"
 }
 
 /// Why `@ExpoView` can't bind a stored `@JS` property of a UIKit view. `@JS` reports it.
@@ -192,14 +192,16 @@ internal enum StoredViewPropertyProblem {
   /// The property has neither `nonisolated` nor `@JavaScriptActor`, so the view would use it on the main actor, and
   /// JavaScript on the JavaScript thread.
   case missingIsolation
-  /// A `nonisolated` property that `@_ViewPropertyStorage` can't keep in a mutex.
-  case storage(ViewPropertyStorageProblem)
+  /// A `nonisolated` property that `@_MutexStored` can't keep in a mutex.
+  case storage(MutexStorageProblem)
 }
 
-/// Why `@_ViewPropertyStorage` can't keep a `nonisolated` stored property in a mutex.
-internal enum ViewPropertyStorageProblem {
+/// Why `@_MutexStored` can't keep a `nonisolated` stored property in a mutex.
+internal enum MutexStorageProblem {
   /// The declaration has more than one property, or a tuple pattern, and each property needs its own mutex.
   case moreThanOneProperty
+  /// The property is `weak` or `unowned`, and the mutex would keep a strong reference.
+  case referenceOwnership
   /// The property has `willSet` or `didSet`, which the accessors of the mutex don't call.
   case observers
   /// The macro can't name the type of the mutex: the property has no type annotation and no literal initial value.
@@ -222,30 +224,36 @@ internal func storedViewPropertyProblem(of varDecl: VariableDeclSyntax) -> Store
   guard isCheckedNonisolated(varDecl.modifiers) else {
     return nil
   }
-  return viewPropertyStorageProblem(of: varDecl).map { .storage($0) }
+  return mutexStorageProblem(of: varDecl).map { .storage($0) }
 }
 
-/// Why `@_ViewPropertyStorage` can't keep the stored property in a mutex, or `nil` when it can.
-internal func viewPropertyStorageProblem(of varDecl: VariableDeclSyntax) -> ViewPropertyStorageProblem? {
+/// Why `@_MutexStored` can't keep the stored property in a mutex, or `nil` when it can.
+internal func mutexStorageProblem(of varDecl: VariableDeclSyntax) -> MutexStorageProblem? {
   guard varDecl.bindings.count == 1,
     let binding = varDecl.bindings.first,
     binding.pattern.is(IdentifierPatternSyntax.self)
   else {
     return .moreThanOneProperty
   }
+  if varDecl.modifiers.contains(where: {
+    $0.name.tokenKind == .keyword(.weak) || $0.name.tokenKind == .keyword(.unowned)
+  }) {
+    return .referenceOwnership
+  }
   if binding.accessorBlock != nil {
     return .observers
   }
-  if viewPropertyStorageType(of: binding) == nil {
+  if mutexStorageValueType(of: binding) == nil {
     return .missingType
   }
   return nil
 }
 
-/// The type of the value that `@_ViewPropertyStorage` keeps in a mutex: the type annotation, or the type of a literal
-/// initial value, such as `Double` for `= 1.0`. `nil` when the property has neither.
-internal func viewPropertyStorageType(of binding: PatternBindingSyntax) -> String? {
-  return binding.typeAnnotation?.type.trimmedDescription
+/// The type of the value that `@_MutexStored` keeps in a mutex: the type annotation, or the type of a literal
+/// initial value, such as `Double` for `= 1.0`. `nil` when the property has neither. An implicitly unwrapped
+/// optional, `T!`, becomes `T?`, since `!` is valid only in the annotation of a declaration.
+internal func mutexStorageValueType(of binding: PatternBindingSyntax) -> String? {
+  return binding.typeAnnotation.map { expressionType($0.type.trimmedDescription) }
     ?? binding.initializer.flatMap { inferredLiteralType(of: $0.value) }
 }
 

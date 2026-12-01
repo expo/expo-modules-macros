@@ -284,14 +284,14 @@ func checkViewFunctions() async throws -> [String] {
     try PlayerView._decorateView(prototype: object, in: runtime)
     return object.storage.definedProperties
   }
-  expect(definedProperties, ["position", "volume", "title", "kind"], "PlayerView definedProperties")
+  expect(definedProperties, ["position", "label", "volume", "title", "kind"], "PlayerView definedProperties")
   return failures
 }
 
 // Checks a `nonisolated` stored property of `Views.swift`, which `@ExpoView` keeps in a mutex: its initial value, and
 // the value that the view sets on the main actor.
 @MainActor
-func checkViewPropertyStorage() -> [String] {
+func checkMutexStoredProperty() -> [String] {
   var failures: [String] = []
   func expect<T: Equatable>(_ actual: T, _ expected: T, _ label: String) {
     if actual != expected {
@@ -303,6 +303,7 @@ func checkViewPropertyStorage() -> [String] {
   expect(player.position, 0, "PlayerView.position")
   player.didSeek(to: 42)
   expect(player.position, 42, "PlayerView.position after didSeek(to:)")
+  expect(player.label, "Player", "PlayerView.label")
   return failures
 }
 
@@ -775,7 +776,7 @@ func checkScriptMembers() throws -> [String] {
 }
 
 let failures =
-  try await check() + checkViews() + checkViewFunctions() + checkViewPropertyStorage() + checkSharedObjects()
+  try await check() + checkViews() + checkViewFunctions() + checkMutexStoredProperty() + checkSharedObjects()
   + checkJSClasses() + checkRecords() + checkUnions()
   + checkModuleRegistration() + checkModules() + checkScriptMembers()
 for failure in failures {

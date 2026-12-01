@@ -82,6 +82,9 @@ public final class PlayerView: ExpoNativeView {
   // main actor. `@ExpoView` keeps its value in a mutex.
   @JS public nonisolated var position = 0.0
 
+  // An implicitly unwrapped optional, which the mutex keeps as an optional.
+  @JS public nonisolated var label: String! = "Player"
+
   // A computed property. `@ExpoView` isolates it to `@JavaScriptActor`.
   @JS("volume") public var volumeLevel: Double {
     get { volumeStore.withLock { $0 } }

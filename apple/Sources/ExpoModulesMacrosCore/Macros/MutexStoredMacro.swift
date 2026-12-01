@@ -13,7 +13,7 @@ import SwiftSyntaxMacros
 ///   @JS nonisolated var position: Double = 0 {
 ///     @storageRestrictions(initializes: _position)
 ///     init(initialValue) {
-///       _position = _ViewPropertyMutex(initialValue)
+///       _position = _MutexStorage(initialValue)
 ///     }
 ///     get {
 ///       _position.load()
@@ -23,10 +23,10 @@ import SwiftSyntaxMacros
 ///     }
 ///   }
 ///
-///   private let _position: _ViewPropertyMutex<Double>
+///   private let _position: _MutexStorage<Double>
 ///
 /// The accessors make the property computed, so the compiler accepts `nonisolated` on it. The `init` accessor takes
-/// the initial value, and also a value that an initializer of the view sets. `_ViewPropertyMutex` is a type of core
+/// the initial value, and also a value that an initializer of the view sets. `_MutexStorage` is a type of core
 /// that keeps the value in a `Mutex` and requires it to be `Sendable`. The expansion doesn't name `Mutex`: core's
 /// `Mutex` is deprecated from iOS 18, and a file that imports the Synchronization framework sees two types with that
 /// name. Each read and each write takes the lock once, so `position += 1` isn't atomic.
@@ -34,16 +34,16 @@ import SwiftSyntaxMacros
 /// The macro gets the type of the mutex from the type annotation or from a literal initial value. It expands to
 /// nothing on a declaration without one property, with `willSet` or `didSet`, or without such a type: `@ExpoView`
 /// doesn't add it there, and `@JS` reports these properties (see `storedViewPropertyProblem(of:)`).
-public struct ViewPropertyStorageMacro: PeerMacro, AccessorMacro {
+public struct MutexStoredMacro: PeerMacro, AccessorMacro {
   public static func expansion(
     of node: AttributeSyntax,
     providingPeersOf declaration: some DeclSyntaxProtocol,
     in context: some MacroExpansionContext
   ) throws -> [DeclSyntax] {
-    guard let storage = ViewPropertyStorage(declaration) else {
+    guard let storage = StoredProperty(declaration) else {
       return []
     }
-    return ["private let \(raw: storage.name): _ViewPropertyMutex<\(raw: storage.valueType)>"]
+    return ["private let \(raw: storage.name): _MutexStorage<\(raw: storage.valueType)>"]
   }
 
   public static func expansion(
@@ -51,14 +51,14 @@ public struct ViewPropertyStorageMacro: PeerMacro, AccessorMacro {
     providingAccessorsOf declaration: some DeclSyntaxProtocol,
     in context: some MacroExpansionContext
   ) throws -> [AccessorDeclSyntax] {
-    guard let storage = ViewPropertyStorage(declaration) else {
+    guard let storage = StoredProperty(declaration) else {
       return []
     }
     return [
       """
       @storageRestrictions(initializes: \(raw: storage.name))
       init(initialValue) {
-        \(raw: storage.name) = _ViewPropertyMutex(initialValue)
+        \(raw: storage.name) = _MutexStorage(initialValue)
       }
       """,
       "get { \(raw: storage.name).load() }",
@@ -68,17 +68,17 @@ public struct ViewPropertyStorageMacro: PeerMacro, AccessorMacro {
 }
 
 /// The mutex of a property: its name, the name of the property with a `_` prefix, and the type of its value.
-private struct ViewPropertyStorage {
+private struct StoredProperty {
   let name: String
   let valueType: String
 
   init?(_ declaration: some DeclSyntaxProtocol) {
     guard let varDecl = declaration.as(VariableDeclSyntax.self),
       varDecl.bindingSpecifier.tokenKind == .keyword(.var),
-      viewPropertyStorageProblem(of: varDecl) == nil,
+      mutexStorageProblem(of: varDecl) == nil,
       let binding = varDecl.bindings.first,
       let identifier = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier,
-      let valueType = viewPropertyStorageType(of: binding)
+      let valueType = mutexStorageValueType(of: binding)
     else {
       return nil
     }

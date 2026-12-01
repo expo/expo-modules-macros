@@ -6,7 +6,7 @@
 // the views of `Views.swift` use. `AnyJavaScriptClass` has the hooks that core requires,
 // `SharedObject` keeps the hooks of `ios/Core/SharedObjects/SharedObject.swift`, `Record` keeps
 // `ios/Core/Records/Record.swift`, and `AnyModule` / `EventEmitter` keep the module and event
-// hooks. `_ViewPropertyMutex` keeps the API of `ios/Core/Views/v2/ViewPropertyMutex.swift`, with the `Mutex` of the
+// hooks. `_MutexStorage` keeps the API of `ios/Synchronization/MutexStorage.swift`, with the `Mutex` of the
 // Synchronization framework in place of core's backport. `check-compile.js` builds this file as the `Core` module,
 // with library evolution.
 
@@ -1950,9 +1950,9 @@ public enum MountedViews {
   public nonisolated(unsafe) static var viewsForJavaScriptThread: [Int: AnyObject] = [:]
 }
 
-/// The value of a `nonisolated` stored `@JS` property of a view, which `@_ViewPropertyStorage` keeps in a mutex.
+/// The value of a `nonisolated` stored `@JS` property of a view, which `@_MutexStored` keeps in a mutex.
 @frozen
-public struct _ViewPropertyMutex<Value: Sendable>: ~Copyable, Sendable {
+public struct _MutexStorage<Value: Sendable>: ~Copyable, Sendable {
   @usableFromInline
   internal let mutex: Mutex<Value>
 
@@ -2069,7 +2069,7 @@ public macro ExpoView<Props: AnyViewProps>(_ name: String? = nil) =
 
 @attached(peer, names: prefixed(_))
 @attached(accessor, names: named(init), named(get), named(set))
-public macro _ViewPropertyStorage() = #externalMacro(module: "ExpoModulesMacros", type: "ViewPropertyStorageMacro")
+public macro _MutexStored() = #externalMacro(module: "ExpoModulesMacros", type: "MutexStoredMacro")
 
 // MARK: - Generic use, as in `ViewPropsDecoder`
 

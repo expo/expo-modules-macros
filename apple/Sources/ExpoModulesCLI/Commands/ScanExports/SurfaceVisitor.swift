@@ -1220,9 +1220,9 @@ private func hasNonJavaScriptActorGlobalActor(_ attributes: AttributeListSyntax)
 
 /// True when `@JS` reports the stored `var` of a view, so the macro doesn't bind it. Mirrors
 /// `storedViewPropertyProblem(of:)` in the macros. It applies to a stored `var` that isn't `lazy` and has no global
-/// actor: one that isn't `nonisolated`, or a `nonisolated` one that the mutex of `@_ViewPropertyStorage` can't keep,
-/// since it declares more than one property, has `willSet` or `didSet`, or has neither a type annotation nor a literal
-/// initial value.
+/// actor: one that isn't `nonisolated`, or a `nonisolated` one that the mutex of `@_MutexStored` can't keep,
+/// since it declares more than one property, is `weak` or `unowned`, has `willSet` or `didSet`, or has neither a type
+/// annotation nor a literal initial value.
 private func isUnboundStoredViewProperty(_ varDecl: VariableDeclSyntax) -> Bool {
   guard varDecl.bindingSpecifier.tokenKind == .keyword(.var),
     varDecl.bindings.allSatisfy(isStoredBinding),
@@ -1243,6 +1243,11 @@ private func isUnboundStoredViewProperty(_ varDecl: VariableDeclSyntax) -> Bool 
     let binding = varDecl.bindings.first,
     binding.pattern.is(IdentifierPatternSyntax.self)
   else {
+    return true
+  }
+  if varDecl.modifiers.contains(where: {
+    $0.name.tokenKind == .keyword(.weak) || $0.name.tokenKind == .keyword(.unowned)
+  }) {
     return true
   }
   return binding.accessorBlock != nil

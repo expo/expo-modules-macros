@@ -8,7 +8,7 @@ import Testing
 private let macroSpecs: [String: MacroSpec] = [
   "JS": MacroSpec(type: JSMacro.self),
   "ExpoView": MacroSpec(type: ExpoViewMacro.self, conformances: ["AnyNativeUIKitView", "AnyNativeSwiftUIView"]),
-  "_ViewPropertyStorage": MacroSpec(type: ViewPropertyStorageMacro.self),
+  "_MutexStored": MacroSpec(type: MutexStoredMacro.self),
 ]
 
 private func assertExpansion(
@@ -533,7 +533,7 @@ struct ExpoViewMemberTests {
           nonisolated var position: Double {
             @storageRestrictions(initializes: _position)
             init(initialValue) {
-              _position = _ViewPropertyMutex(initialValue)
+              _position = _MutexStorage(initialValue)
             }
             get {
               _position.load()
@@ -543,11 +543,11 @@ struct ExpoViewMemberTests {
             }
           }
 
-          private let _position: _ViewPropertyMutex<Double>
+          private let _position: _MutexStorage<Double>
           public nonisolated var volume {
             @storageRestrictions(initializes: _volume)
             init(initialValue) {
-              _volume = _ViewPropertyMutex(initialValue)
+              _volume = _MutexStorage(initialValue)
             }
             get {
               _volume.load()
@@ -557,7 +557,7 @@ struct ExpoViewMemberTests {
             }
           }
 
-          private let _volume: _ViewPropertyMutex<Double>
+          private let _volume: _MutexStorage<Double>
           nonisolated(unsafe) var rate = 1.0
 
           public typealias Props = PlayerProps
@@ -632,12 +632,73 @@ struct ExpoViewMemberTests {
   }
 
   @Test
+  func `An implicitly unwrapped property keeps an optional in the mutex`() {
+    assertExpansion(
+      """
+      @ExpoView<PlayerProps>
+      final class PlayerView: ExpoNativeView {
+        @JS nonisolated var label: String! = "Player"
+      }
+      """,
+      expandedSource: """
+        final class PlayerView: ExpoNativeView {
+          nonisolated var label: String! {
+            @storageRestrictions(initializes: _label)
+            init(initialValue) {
+              _label = _MutexStorage(initialValue)
+            }
+            get {
+              _label.load()
+            }
+            set {
+              _label.store(newValue)
+            }
+          }
+
+          private let _label: _MutexStorage<String?>
+
+          public typealias Props = PlayerProps
+
+          public nonisolated static var _hasJSMembers: Bool {
+            true
+          }
+
+          @JavaScriptActor
+          public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            let labelDescriptor = runtime.createObject()
+            labelDescriptor.setProperty("enumerable", value: true)
+            labelDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let value = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView { _self in
+                _self.label
+              }
+              try String?.encode(value, into: result, in: runtime)
+            }
+            labelDescriptor.setProperty("set") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              guard arguments.count >= 1 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "label", received: arguments.count, required: 1, maximum: 1))
+              }
+              let value = try String?.decode(arguments.borrowedValue(at: 0), in: runtime)
+              try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView { _self in
+                _self.label = value
+              }
+            }
+            prototype.defineProperty("label", descriptor: labelDescriptor)
+          }
+        }
+
+        extension PlayerView: AnyNativeUIKitView {
+        }
+        """
+    )
+  }
+
+  @Test
   func `A hand-written storage attribute isn't added again`() {
     assertExpansion(
       """
       @ExpoView<PlayerProps>
       final class PlayerView: ExpoNativeView {
-        @JS @_ViewPropertyStorage nonisolated var position: Double = 0
+        @JS @_MutexStored nonisolated var position: Double = 0
       }
       """,
       expandedSource: """
@@ -645,7 +706,7 @@ struct ExpoViewMemberTests {
           nonisolated var position: Double {
             @storageRestrictions(initializes: _position)
             init(initialValue) {
-              _position = _ViewPropertyMutex(initialValue)
+              _position = _MutexStorage(initialValue)
             }
             get {
               _position.load()
@@ -655,7 +716,7 @@ struct ExpoViewMemberTests {
             }
           }
 
-          private let _position: _ViewPropertyMutex<Double>
+          private let _position: _MutexStorage<Double>
 
           public typealias Props = PlayerProps
 
@@ -824,6 +885,7 @@ struct ExpoViewMemberTests {
           didSet {}
         }
         @JS nonisolated var date = Date()
+        @JS nonisolated weak var delegate: PlayerDelegate?
       }
       """,
       expandedSource: """
@@ -833,6 +895,7 @@ struct ExpoViewMemberTests {
             didSet {}
           }
           nonisolated var date = Date()
+          nonisolated weak var delegate: PlayerDelegate?
 
           public typealias Props = PlayerProps
         }
@@ -857,6 +920,12 @@ struct ExpoViewMemberTests {
           message:
             "A 'nonisolated' stored @JS property of a view needs a type annotation, such as ': Double': @ExpoView keeps its value in a mutex of that type, and it can read the type only from an annotation or a literal initial value",
           line: 7,
+          column: 3
+        ),
+        DiagnosticSpec(
+          message:
+            "A 'nonisolated' stored @JS property of a view can't be 'weak' or 'unowned': @ExpoView keeps its value in a mutex, which would keep a strong reference. Make the reference strong, or isolate the property to '@JavaScriptActor' instead of 'nonisolated'",
+          line: 8,
           column: 3
         ),
       ]

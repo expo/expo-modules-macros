@@ -1356,6 +1356,7 @@ struct ViewSurfaceTests {
           @JS @JavaScriptActor var rate = 1.0
           @JS nonisolated var progress = 0.0
           @JS nonisolated var date = Date()
+          @JS nonisolated weak var owner: Owner?
           @JS @MainActor var isPlaying: Bool { false }
           @JS lazy var label = ""
           @JS(.cached) var subtitle: String { "" }
