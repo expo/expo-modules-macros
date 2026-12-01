@@ -504,6 +504,25 @@ struct SharedObjectSurfaceTests {
   }
 
   @Test
+  func `Reports a property whose setter is less visible than its getter as read-only`() throws {
+    let shared = try #require(
+      surface(
+        """
+        @SharedObject
+        final class Cache: SharedObject {
+          @JS private(set) var count = 0
+          @JS public internal(set) var name = ""
+          @JS internal(set) var level = 0
+        }
+        """
+      ).sharedObjects.first
+    )
+
+    #expect(shared.properties.map(\.name) == ["count", "name", "level"])
+    #expect(shared.properties.map(\.isSettable) == [false, false, true])
+  }
+
+  @Test
   func `Extracts a shared object's constructor, functions, and properties`() throws {
     let shared = try #require(
       surface(

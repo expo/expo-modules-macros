@@ -1317,6 +1317,63 @@ struct ExpoModuleMacroTests {
   }
 
   @Test
+  func `A property whose setter is less visible than its getter binds only a getter`() {
+    assertExpansion(
+      """
+      @ExpoModule
+      public final class MyModule: Module {
+        @JS private(set) var count = 0
+        @JS public internal(set) var options: Options = Options()
+        @JS internal(set) var level = 0
+      }
+      """,
+      expandedSource: """
+        public final class MyModule: Module {
+          @JavaScriptActor private(set) var count = 0
+          @JavaScriptActor public internal(set) var options: Options = Options()
+          @JavaScriptActor internal(set) var level = 0
+
+          nonisolated public static let _jsName = "MyModule"
+
+          @JavaScriptActor
+          public func _decorateModule(object: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            let countDescriptor = runtime.createObject()
+            countDescriptor.setProperty("enumerable", value: true)
+            countDescriptor.setProperty("get") { [self] (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              try Int.encode(self.count, into: result, in: runtime)
+            }
+            object.defineProperty("count", descriptor: countDescriptor)
+            let optionsDescriptor = runtime.createObject()
+            optionsDescriptor.setProperty("enumerable", value: true)
+            optionsDescriptor.setProperty("get") { [self] (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              try Options.encode(self.options, into: result, in: runtime)
+            }
+            object.defineProperty("options", descriptor: optionsDescriptor)
+            let levelDescriptor = runtime.createObject()
+            levelDescriptor.setProperty("enumerable", value: true)
+            levelDescriptor.setProperty("get") { [self] (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              try Int.encode(self.level, into: result, in: runtime)
+            }
+            levelDescriptor.setProperty("set") { [self] (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              guard arguments.count >= 1 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "level", received: arguments.count, required: 1, maximum: 1))
+              }
+              self.level = try Int.decode(arguments.borrowedValue(at: 0), in: runtime)
+            }
+            object.defineProperty("level", descriptor: levelDescriptor)
+          }
+
+          private func _assertTypesConformance() {
+            func options(_: (some JavaScriptEncodable & ~Copyable).Type) {
+            }
+            options(Options.self)
+          }
+        }
+        """
+    )
+  }
+
+  @Test
   func `Non-primitive property captures appContext and routes through the dynamic converter`() {
     assertExpansion(
       """

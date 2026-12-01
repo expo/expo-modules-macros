@@ -1323,11 +1323,12 @@ private func boundaryMembers(of declaration: some DeclSyntaxProtocol) -> [Bounda
       else {
         return nil
       }
-      // A `let`, a `lazy var`, or a `var` with no setter is read-only (encodable only). A settable
-      // `var` is also decoded on write, so its value type is asserted in both directions. A type that
-      // mentions `Any` converts through the free-form methods instead, so it isn't asserted at all.
+      // A `let`, a `lazy var`, a `var` with no setter, or a `var` whose setter is less visible than its
+      // getter is read-only (encodable only). A settable `var` is also decoded on write, so its value type
+      // is asserted in both directions. A type that mentions `Any` converts through the free-form methods
+      // instead, so it isn't asserted at all.
       let typeText = type.trimmedDescription
-      let isSettable = isVar && !lazyVar && bindingIsSettable(binding)
+      let isSettable = isVar && !lazyVar && bindingIsSettable(binding) && !hasRestrictedSetter(varDecl.modifiers)
       let decodable = AssertedType(label: nil, type: typeText, constraint: javaScriptDecodableProtocolName)
       let encodable = AssertedType(label: nil, type: typeText, constraint: javaScriptEncodableProtocolName)
       return BoundaryMember(

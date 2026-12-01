@@ -514,8 +514,10 @@ final class SurfaceVisitor: SyntaxVisitor {
           jsName: symbol == nil ? override ?? name : nil,
           symbol: symbol,
           type: type,
-          // A property with no known type cannot decode incoming JS values, so the macro binds it getter-only.
-          isSettable: !cachesValue && type != nil && isSettable(binding: binding, isLet: isLet),
+          // A property with no known type cannot decode incoming JS values, and one whose setter is less
+          // visible than its getter keeps the writes to Swift, so the macro binds both getter-only.
+          isSettable: !cachesValue && type != nil && isSettable(binding: binding, isLet: isLet)
+            && !hasRestrictedSetter(varDecl.modifiers),
           isStatic: isStatic,
           // Only a stored property has an initializer; a computed one has none to report.
           defaultValue: binding.initializer?.value.trimmedDescription,
@@ -1148,6 +1150,47 @@ private func declaredNativeRefType(in members: MemberBlockItemListSyntax) -> Str
     return .some(nil)
   }
   return .some(value)
+}
+
+/// True when the setter is less visible than the getter, such as with `private(set)`, so the macro binds only the
+/// getter. Mirrors `hasRestrictedSetter(_:)` in the macros.
+private func hasRestrictedSetter(_ modifiers: DeclModifierListSyntax) -> Bool {
+  var getterRank = 2
+  var setterRank: Int?
+  for modifier in modifiers {
+    guard let rank = accessLevelRank(of: modifier.name.tokenKind) else {
+      continue
+    }
+    if modifier.detail?.detail.text == "set" {
+      setterRank = rank
+    } else {
+      getterRank = rank
+    }
+  }
+  guard let setterRank else {
+    return false
+  }
+  return setterRank < getterRank
+}
+
+/// The rank of an access level keyword, from `private` (0) to `open` (5), or `nil` for another token.
+private func accessLevelRank(of kind: TokenKind) -> Int? {
+  switch kind {
+  case .keyword(.private):
+    return 0
+  case .keyword(.fileprivate):
+    return 1
+  case .keyword(.internal):
+    return 2
+  case .keyword(.package):
+    return 3
+  case .keyword(.public):
+    return 4
+  case .keyword(.open):
+    return 5
+  default:
+    return nil
+  }
 }
 
 private func isTypeLevel(_ modifiers: DeclModifierListSyntax) -> Bool {

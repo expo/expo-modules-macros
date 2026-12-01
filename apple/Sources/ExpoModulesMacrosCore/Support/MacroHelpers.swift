@@ -958,7 +958,7 @@ internal func collectProperties(
   originalVarDecl: VariableDeclSyntax? = nil
 ) -> [JSProperty] {
   // A `let` is never settable; only `var` bindings can carry a setter. A property whose getter caches
-  // its first value is read-only too.
+  // its first value is read-only too, and so is one whose setter is less visible than its getter.
   let isVar = varDecl.bindingSpecifier.tokenKind == .keyword(.var)
   let cachesValue = isLazy(varDecl.modifiers) || hasCachedOption(attribute)
   let originalBindings = Array((originalVarDecl ?? varDecl).bindings)
@@ -988,7 +988,9 @@ internal func collectProperties(
       valueType: valueType,
       // A literal-inferred type never mentions `Any`, so only an explicit annotation can be free-form.
       freeForm: typeAnnotation.flatMap { freeFormConversion(of: $0.type) },
-      isSettable: scripts.getter != nil ? scripts.setter != nil : isVar && !cachesValue && bindingIsSettable(binding),
+      isSettable: scripts.getter != nil
+        ? scripts.setter != nil
+        : isVar && !cachesValue && bindingIsSettable(binding) && !hasRestrictedSetter(varDecl.modifiers),
       // A property written in JavaScript doesn't take `.cached`, which `@JS` reports.
       cachesValue: scripts.getter == nil && cachesValue,
       getterThrows: getterThrows(binding),
@@ -1122,6 +1124,49 @@ internal func bindingIsSettable(_ binding: PatternBindingSyntax) -> Bool {
     }
   case .getter:
     return false
+  }
+}
+
+/// True when the setter has an access modifier, such as `private(set)`, that makes it less visible than the getter.
+/// The author then keeps the writes to the type, the file or the module, so the binding of a `@JS` property gets only
+/// the getter, and JavaScript can't write the property either. The getter is `internal` when the property has no
+/// access modifier, so `private(set)` makes a property read-only, and `internal(set)` doesn't.
+internal func hasRestrictedSetter(_ modifiers: DeclModifierListSyntax) -> Bool {
+  var getterRank = 2
+  var setterRank: Int?
+  for modifier in modifiers {
+    guard let rank = accessLevelRank(of: modifier.name.tokenKind) else {
+      continue
+    }
+    if modifier.detail?.detail.text == "set" {
+      setterRank = rank
+    } else {
+      getterRank = rank
+    }
+  }
+  guard let setterRank else {
+    return false
+  }
+  return setterRank < getterRank
+}
+
+/// The rank of an access level keyword, from `private` (0) to `open` (5), or `nil` for another token.
+private func accessLevelRank(of kind: TokenKind) -> Int? {
+  switch kind {
+  case .keyword(.private):
+    return 0
+  case .keyword(.fileprivate):
+    return 1
+  case .keyword(.internal):
+    return 2
+  case .keyword(.package):
+    return 3
+  case .keyword(.public):
+    return 4
+  case .keyword(.open):
+    return 5
+  default:
+    return nil
   }
 }
 
