@@ -8,6 +8,12 @@ public struct ProvidedMacro {
   public let type: Macro.Type
   public var conformances: [TypeSyntax] = []
 
+  /// True for a freestanding macro, such as `#script`, which is written after a `#` rather than as an
+  /// attribute.
+  public var isFreestanding: Bool {
+    return type is any FreestandingMacro.Type
+  }
+
   /// Every macro of the plugin. The compiler gets the types from `providingMacros`, and `expand`
   /// matches the attributes by name and passes the conformances, so both read this list. swift-syntax
   /// passes one list to every role, so `@JSClass` lists `AnySharedObject`, which only its member role

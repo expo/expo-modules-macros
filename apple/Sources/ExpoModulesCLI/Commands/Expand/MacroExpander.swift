@@ -879,18 +879,27 @@ private final class OriginalDeclarations {
     return AbsolutePosition(utf8Offset: found.original.utf8Offset + position.utf8Offset - found.keyword.utf8Offset)
   }
 
-  /// The position in the original file of `position` in `declaration`, a declaration that the macro system
-  /// rebuilt, or `nil` when `position` is before its keyword, or no single declaration in the file has
-  /// its text from the keyword.
+  /// The position in the original file of `position` in `declaration`, a declaration in a member that the
+  /// macro system rebuilt, or `nil` when `position` is before its keyword, or its original declaration
+  /// isn't found.
+  ///
+  /// The macro system rebuilds the member in the tree of the file, and the text before the member stays
+  /// the same, so the start of the declaration is the start of its original declaration. That tells apart
+  /// declarations with the same text, such as the same member in two classes. When no declaration starts
+  /// there with the same text, the declaration is found by its text when no other declaration in the file
+  /// has it.
   func position(of position: AbsolutePosition, inDeclaration declaration: DeclSyntax) -> AbsolutePosition? {
     guard let keyword = keywordToken(of: declaration) else {
       return nil
     }
     let keywordPosition = keyword.positionAfterSkippingLeadingTrivia
-    guard position >= keywordPosition,
-      let originals = keywordsByText[textFromKeyword(keyword, of: declaration)], originals.count == 1,
-      let original = originals.first
-    else {
+    guard position >= keywordPosition else {
+      return nil
+    }
+    let text = textFromKeyword(keyword, of: declaration)
+    let byStart = declarationsByStart[declaration.position.utf8Offset]?.first { $0.text == text }?.keyword
+    let byText = keywordsByText[text].flatMap { $0.count == 1 ? $0.first : nil }
+    guard let original = byStart ?? byText else {
       return nil
     }
     return AbsolutePosition(utf8Offset: original.utf8Offset + position.utf8Offset - keywordPosition.utf8Offset)
@@ -907,8 +916,7 @@ private final class OriginalDeclarations {
 /// node of each freestanding macro that the macro system expands in a rebuilt member. This finds the
 /// recorded node that the detached node came from, by its text and by the offset in the rebuilt tree
 /// that the macro system maps the position to. Then it maps the position through the innermost
-/// declaration around the node whose text from its keyword only one declaration in the original file has
-/// (see `OriginalDeclarations`).
+/// declaration around the node whose original declaration `OriginalDeclarations` finds.
 private struct RebuiltMacroExpansions {
   /// The freestanding macro nodes in rebuilt members, before the macro system detached them.
   let nodes: [Syntax]
