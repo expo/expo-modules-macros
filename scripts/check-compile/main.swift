@@ -284,7 +284,7 @@ func checkViewFunctions() async throws -> [String] {
     try PlayerView._decorateView(prototype: object, in: runtime)
     return object.storage.definedProperties
   }
-  expect(definedProperties, ["position", "volume", "kind"], "PlayerView definedProperties")
+  expect(definedProperties, ["position", "volume", "title", "kind"], "PlayerView definedProperties")
   return failures
 }
 

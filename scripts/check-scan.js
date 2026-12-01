@@ -150,7 +150,7 @@ public struct PlayerViewProps {
 
 @ExpoView<PlayerViewProps>
 public final class PlayerView: ExpoNativeView {
-  @JS nonisolated var position: Double {
+  @JS var position: Double {
     return 0
   }
 

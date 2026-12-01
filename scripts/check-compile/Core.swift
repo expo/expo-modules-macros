@@ -1974,8 +1974,8 @@ public struct NativeViewReference<View: AnyNativeUIKitView>: Sendable, JavaScrip
     return try await body(view)
   }
 
-  /// Finds the mounted view on the JavaScript thread and calls `body` with it, for a synchronous property.
-  @JavaScriptActor
+  /// Finds the mounted view and calls `body` with it on the current thread, for a synchronous property. Like core's,
+  /// it isn't isolated, so the binding calls the property in the isolation of the closure.
   public func withMountedView<Result>(_ body: (View) throws -> Result) throws -> Result {
     guard let view = MountedViews.viewsForJavaScriptThread[tag] as? View else {
       throw DecodingError()
@@ -2037,6 +2037,7 @@ public protocol AnyNativeSwiftUIView: AnyNativeView, SwiftUI.View {
   named(_decorateView),
   named(_assertTypesConformance)
 )
+@attached(memberAttribute)
 @attached(extension, conformances: AnyNativeUIKitView, AnyNativeSwiftUIView)
 public macro ExpoView<Props: AnyViewProps>(_ name: String? = nil) =
   #externalMacro(module: "ExpoModulesMacros", type: "ExpoViewMacro")

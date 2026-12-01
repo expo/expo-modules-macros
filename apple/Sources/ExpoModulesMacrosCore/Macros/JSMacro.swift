@@ -311,8 +311,8 @@ private func diagnosePlacement(
 
 /// Reports a `@JS` member of an `@ExpoView` class that `@ExpoView` doesn't bind. It binds the instance functions,
 /// which JavaScript calls on the host instance of one mounted view and which return a promise, since the view is
-/// on the main actor, and the `nonisolated` instance properties, which JavaScript reads and writes synchronously on
-/// the JavaScript thread (see `viewMembers(of:in:)`).
+/// on the main actor, and the instance properties, which JavaScript reads and writes synchronously on the
+/// JavaScript thread (see `viewMembers(of:in:)`).
 private func diagnoseViewMemberPlacement(
   of node: AttributeSyntax,
   on declaration: some DeclSyntaxProtocol,
@@ -320,6 +320,7 @@ private func diagnoseViewMemberPlacement(
 ) {
   let message: String
   let id: String
+  var diagnosticNode = Syntax(node)
   var fixIts: [FixIt] = []
   if let modifiers = declaration.asProtocol(WithModifiersSyntax.self)?.modifiers, isTypeLevel(modifiers) {
     message =
@@ -332,17 +333,24 @@ private func diagnoseViewMemberPlacement(
   } else if let varDecl = declaration.as(VariableDeclSyntax.self) {
     if isLazy(varDecl.modifiers) {
       message =
-        "A @JS property of a view can't be 'lazy': JavaScript reads it on the JavaScript thread, and a 'lazy' property stores its first value without a lock. Use a 'nonisolated' computed property"
+        "A @JS property of a view can't be 'lazy': JavaScript reads the value from the mounted view each time, so it can't keep the first value. Use a computed property or a stored property"
       id = "js-view-lazy-property"
     } else if hasCachedOption(node) {
       message =
         "'.cached' doesn't apply to a property of a view: the value comes from the mounted view, so JavaScript reads it each time. Remove '.cached'"
       id = "js-view-cached-property"
-    } else if !isNonisolated(varDecl.modifiers) {
+    } else if let attribute = nonJavaScriptActorGlobalActorAttribute(of: varDecl) {
+      let name = attribute.attributeName.trimmedDescription
       message =
-        "A @JS property of a view must be 'nonisolated': JavaScript reads and writes it synchronously on the JavaScript thread, and the view is isolated to the main actor. Mark the property 'nonisolated' and keep its value in a 'Mutex' or an 'Atomic', or use a @JS function, which returns a promise"
-      id = "js-view-property-isolation"
-      fixIts = [insertNonisolatedFixIt(for: varDecl)]
+        "A @JS property of a view can't be isolated to '@\(name)': JavaScript reads and writes it synchronously on the JavaScript thread. Remove '@\(name)', or use a @JS function, which returns a promise"
+      id = "js-view-property-global-actor"
+      diagnosticNode = Syntax(attribute)
+      fixIts = [
+        FixIt(
+          message: JSFixItMessage("Remove '@\(name)'", id: "js-view-remove-global-actor"),
+          changes: removalChanges(of: attribute)
+        )
+      ]
     } else {
       return
     }
@@ -350,23 +358,11 @@ private func diagnoseViewMemberPlacement(
     return
   }
   context.diagnose(
-    Diagnostic(node: node, message: JSDiagnosticMessage(message, id: id, severity: .error), fixIts: fixIts)
-  )
-}
-
-/// The fix-it that marks a property `nonisolated`. The modifier goes after the other modifiers, just before `var` or
-/// `let`, and takes over the leading trivia of the keyword when the property has no other modifier.
-private func insertNonisolatedFixIt(for varDecl: VariableDeclSyntax) -> FixIt {
-  var newDecl = varDecl
-  var modifier = DeclModifierSyntax(name: .keyword(.nonisolated, trailingTrivia: .space))
-  if varDecl.modifiers.isEmpty {
-    modifier.leadingTrivia = varDecl.bindingSpecifier.leadingTrivia
-    newDecl.bindingSpecifier.leadingTrivia = []
-  }
-  newDecl.modifiers.append(modifier)
-  return FixIt(
-    message: JSFixItMessage("Mark the property 'nonisolated'", id: "js-view-insert-nonisolated"),
-    changes: [.replace(oldNode: Syntax(varDecl), newNode: Syntax(newDecl))]
+    Diagnostic(
+      node: diagnosticNode,
+      message: JSDiagnosticMessage(message, id: id, severity: .error),
+      fixIts: fixIts
+    )
   )
 }
 

@@ -232,7 +232,7 @@ struct ExpoViewMemberTests {
       """
       @ExpoView<PlayerProps>
       final class PlayerView: ExpoNativeView {
-        @JS var isPlaying: Bool { false }
+        @JS @MainActor var isPlaying: Bool { false }
         @JS static func create() {}
         @JS(.concurrent) func load() async {}
         @JS(.withAsync("stopAsync")) func stop() {}
@@ -243,7 +243,7 @@ struct ExpoViewMemberTests {
       """,
       expandedSource: """
         final class PlayerView: ExpoNativeView {
-          var isPlaying: Bool { false }
+          @MainActor var isPlaying: Bool { false }
           static func create() {}
           func load() async {}
           func stop() {}
@@ -260,10 +260,10 @@ struct ExpoViewMemberTests {
       diagnostics: [
         DiagnosticSpec(
           message:
-            "A @JS property of a view must be 'nonisolated': JavaScript reads and writes it synchronously on the JavaScript thread, and the view is isolated to the main actor. Mark the property 'nonisolated' and keep its value in a 'Mutex' or an 'Atomic', or use a @JS function, which returns a promise",
+            "A @JS property of a view can't be isolated to '@MainActor': JavaScript reads and writes it synchronously on the JavaScript thread. Remove '@MainActor', or use a @JS function, which returns a promise",
           line: 3,
-          column: 3,
-          fixIts: [FixItSpec(message: "Mark the property 'nonisolated'")]
+          column: 7,
+          fixIts: [FixItSpec(message: "Remove '@MainActor'")]
         ),
         DiagnosticSpec(
           message:
@@ -367,35 +367,38 @@ struct ExpoViewMemberTests {
   }
 
   @Test
-  func `A nonisolated property of a view binds a synchronous accessor`() {
+  func `A property of a view binds a synchronous accessor on the JavaScript actor`() {
     assertExpansion(
       """
       @ExpoView<PlayerProps>
       final class PlayerView: ExpoNativeView {
-        @JS nonisolated var position: Double {
+        @JS var position: Double {
           positionStore.withLock { $0 }
         }
 
-        @JS("volume") nonisolated var volumeLevel: Double {
+        @JS("volume") var volumeLevel: Double {
           get { volumeStore.withLock { $0 } }
           set { volumeStore.withLock { $0 = newValue } }
         }
 
         @JS nonisolated let kind = "player"
+
+        var title = "Player"
       }
       """,
       expandedSource: """
         final class PlayerView: ExpoNativeView {
-          nonisolated var position: Double {
+          @JavaScriptActor var position: Double {
             positionStore.withLock { $0 }
           }
-
-          nonisolated var volumeLevel: Double {
+          @JavaScriptActor var volumeLevel: Double {
             get { volumeStore.withLock { $0 } }
             set { volumeStore.withLock { $0 = newValue } }
           }
 
           nonisolated let kind = "player"
+
+          var title = "Player"
 
           public typealias Props = PlayerProps
 
@@ -451,21 +454,23 @@ struct ExpoViewMemberTests {
   }
 
   @Test
-  func `A property of a view that isn't nonisolated gets a fix-it that marks it nonisolated`() {
+  func `A property of a view isolated to another global actor gets a fix-it that removes the attribute`() {
     assertExpansion(
       """
       @ExpoView<PlayerProps>
       final class PlayerView: ExpoNativeView {
-        @JS var title: String { "" }
-        @JS public var subtitle: String { "" }
+        @JS @MainActor var title: String { "" }
+        @JS @MainActor public var subtitle: String { "" }
         @JS
+        @UIActor
         var label: String { "" }
       }
       """,
       expandedSource: """
         final class PlayerView: ExpoNativeView {
-          var title: String { "" }
-          public var subtitle: String { "" }
+          @MainActor var title: String { "" }
+          @MainActor public var subtitle: String { "" }
+          @UIActor
           var label: String { "" }
 
           public typealias Props = PlayerProps
@@ -474,22 +479,36 @@ struct ExpoViewMemberTests {
         extension PlayerView: AnyNativeUIKitView {
         }
         """,
-      diagnostics: [3, 4, 5].map { line in
+      diagnostics: [
         DiagnosticSpec(
           message:
-            "A @JS property of a view must be 'nonisolated': JavaScript reads and writes it synchronously on the JavaScript thread, and the view is isolated to the main actor. Mark the property 'nonisolated' and keep its value in a 'Mutex' or an 'Atomic', or use a @JS function, which returns a promise",
-          line: line,
+            "A @JS property of a view can't be isolated to '@MainActor': JavaScript reads and writes it synchronously on the JavaScript thread. Remove '@MainActor', or use a @JS function, which returns a promise",
+          line: 3,
+          column: 7,
+          fixIts: [FixItSpec(message: "Remove '@MainActor'")]
+        ),
+        DiagnosticSpec(
+          message:
+            "A @JS property of a view can't be isolated to '@MainActor': JavaScript reads and writes it synchronously on the JavaScript thread. Remove '@MainActor', or use a @JS function, which returns a promise",
+          line: 4,
+          column: 7,
+          fixIts: [FixItSpec(message: "Remove '@MainActor'")]
+        ),
+        DiagnosticSpec(
+          message:
+            "A @JS property of a view can't be isolated to '@UIActor': JavaScript reads and writes it synchronously on the JavaScript thread. Remove '@UIActor', or use a @JS function, which returns a promise",
+          line: 6,
           column: 3,
-          fixIts: [FixItSpec(message: "Mark the property 'nonisolated'")]
-        )
-      },
+          fixIts: [FixItSpec(message: "Remove '@UIActor'")]
+        ),
+      ],
       fixedSource: """
         @ExpoView<PlayerProps>
         final class PlayerView: ExpoNativeView {
-          @JS nonisolated var title: String { "" }
-          @JS public nonisolated var subtitle: String { "" }
+          @JS var title: String { "" }
+          @JS public var subtitle: String { "" }
           @JS
-          nonisolated var label: String { "" }
+          var label: String { "" }
         }
         """
     )
@@ -501,16 +520,16 @@ struct ExpoViewMemberTests {
       """
       @ExpoView<PlayerProps>
       final class PlayerView: ExpoNativeView {
-        @JS nonisolated lazy var title = ""
-        @JS(.cached) nonisolated var subtitle: String { "" }
-        @JS nonisolated static var count: Int { 0 }
+        @JS lazy var title = ""
+        @JS(.cached) var subtitle: String { "" }
+        @JS static var count: Int { 0 }
       }
       """,
       expandedSource: """
         final class PlayerView: ExpoNativeView {
-          nonisolated lazy var title = ""
-          nonisolated var subtitle: String { "" }
-          nonisolated static var count: Int { 0 }
+          @JavaScriptActor lazy var title = ""
+          @JavaScriptActor var subtitle: String { "" }
+          static var count: Int { 0 }
 
           public typealias Props = PlayerProps
         }
@@ -521,7 +540,7 @@ struct ExpoViewMemberTests {
       diagnostics: [
         DiagnosticSpec(
           message:
-            "A @JS property of a view can't be 'lazy': JavaScript reads it on the JavaScript thread, and a 'lazy' property stores its first value without a lock. Use a 'nonisolated' computed property",
+            "A @JS property of a view can't be 'lazy': JavaScript reads the value from the mounted view each time, so it can't keep the first value. Use a computed property or a stored property",
           line: 3,
           column: 3
         ),

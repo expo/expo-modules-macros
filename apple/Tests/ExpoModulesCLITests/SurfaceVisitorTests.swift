@@ -1339,30 +1339,32 @@ struct ViewSurfaceTests {
   }
 
   @Test
-  func `Extracts the nonisolated properties of an @ExpoView class`() throws {
+  func `Extracts the properties of an @ExpoView class`() throws {
     let view = try #require(
       surface(
         """
         @ExpoView<PlayerProps>
         public final class PlayerView: ExpoNativeView {
-          @JS public nonisolated var position: Double { 0 }
-          @JS("volume") nonisolated var volumeLevel: Double {
+          @JS public var position: Double { 0 }
+          @JS("volume") var volumeLevel: Double {
             get { 1 }
             set {}
           }
-          @JS var title: String { "" }
-          @JS nonisolated lazy var label = ""
-          @JS(.cached) nonisolated var subtitle: String { "" }
-          @JS nonisolated static var count: Int { 0 }
+          @JS @JavaScriptActor var title: String { "" }
+          @JS nonisolated var kind: String { "" }
+          @JS @MainActor var isPlaying: Bool { false }
+          @JS lazy var label = ""
+          @JS(.cached) var subtitle: String { "" }
+          @JS static var count: Int { 0 }
         }
         """
       ).views.first
     )
 
-    // The macro reports a property that isn't `nonisolated`, a `lazy`, `.cached` or static one on a view, and binds
-    // none of them.
-    #expect(view.properties.map(\.jsName) == ["position", "volume"])
-    #expect(view.properties.map(\.isSettable) == [false, true])
+    // The macro reports a property isolated to another global actor than `@JavaScriptActor`, and a `lazy`, `.cached`
+    // or static one on a view, and binds none of them.
+    #expect(view.properties.map(\.jsName) == ["position", "volume", "title", "kind"])
+    #expect(view.properties.map(\.isSettable) == [false, true, false, false])
   }
 
   @Test
@@ -2309,7 +2311,7 @@ struct RefResolutionTests {
       @ExpoView<CardProps>
       final class CardView: ExpoNativeView {
         @JS func load(_ options: Options, player: Player?) async throws -> Status { .playing }
-        @JS nonisolated var status: Status { .playing }
+        @JS var status: Status { .playing }
       }
       """
     )

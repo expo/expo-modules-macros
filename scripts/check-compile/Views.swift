@@ -79,17 +79,21 @@ public final class PlayerView: ExpoNativeView {
   private let positionStore = Mutex(0.0)
   private let volumeStore = Mutex(1.0)
 
-  // A `nonisolated` property, which JavaScript reads and writes synchronously on the JavaScript thread. The view
-  // updates its value on the main actor.
-  @JS public nonisolated var position: Double {
+  // A property, which JavaScript reads and writes synchronously on the JavaScript thread. `@ExpoView` isolates it to
+  // `@JavaScriptActor`. The view updates its value on the main actor.
+  @JS public var position: Double {
     positionStore.withLock { $0 }
   }
 
-  @JS("volume") public nonisolated var volumeLevel: Double {
+  @JS("volume") public var volumeLevel: Double {
     get { volumeStore.withLock { $0 } }
     set { volumeStore.withLock { $0 = newValue } }
   }
 
+  // A stored property isolated to `@JavaScriptActor`: only JavaScript uses it, so it needs no lock.
+  @JS public var title = "Player"
+
+  // A `nonisolated` property, which native code can also read on any thread.
   @JS public nonisolated let kind = "player"
 
   public func didSeek(to time: Double) {

@@ -543,12 +543,12 @@ internal struct JSProperty {
       .joined(separator: "\n")
   }
 
-  /// The statements that install the accessor of a synchronous property of a view, a `nonisolated` property
-  /// of an `@ExpoView` class, on the object of the view's members. Like `decorateStatements(object:receiver:)`,
-  /// but each accessor decodes the JS `this` as a `NativeViewReference` and reaches the view through its
-  /// `withMountedView(_:)`, which finds the mounted view on the JavaScript thread and passes it to the closure. The
-  /// property is `nonisolated`, so the closure reads or writes it there. A lazy or cached property isn't bound on a
-  /// view.
+  /// The statements that install the accessor of a synchronous property of a view, a property of an `@ExpoView`
+  /// class, on the object of the view's members. Like `decorateStatements(object:receiver:)`, but each accessor
+  /// decodes the JS `this` as a `NativeViewReference` and reaches the view through its `withMountedView(_:)`, which
+  /// finds the mounted view on the JavaScript thread and passes it to the closure. The property is isolated to
+  /// `@JavaScriptActor`, which `@ExpoView` adds, or `nonisolated`, so the closure reads or writes it there. A lazy or
+  /// cached property isn't bound on a view.
   func viewDecorateStatements(object: String, typeName: String) -> String {
     let descriptorName = derivedIdentifier(from: swiftName, suffix: "Descriptor")
     let access = "NativeViewReference<\(typeName)>.decode(this, in: runtime).withMountedView"

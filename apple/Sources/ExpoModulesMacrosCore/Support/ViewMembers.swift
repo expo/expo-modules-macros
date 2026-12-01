@@ -20,16 +20,18 @@ import SwiftSyntaxMacros
 /// thread (see `Receiver.view`). So the arguments and the result must be `Sendable`, which
 /// `_assertTypesConformance()` asserts next to the conversions, to report a type on the view.
 ///
-/// A `nonisolated` property binds as an accessor that JavaScript reads and writes synchronously, on the JavaScript
-/// thread (see `JSProperty.viewDecorateStatements(object:typeName:)`). The compiler allows it to use only state that
-/// is safe to read off the main actor, such as a `Mutex` or an `Atomic` that the view updates on the main thread.
+/// A property binds as an accessor that JavaScript reads and writes synchronously, on the JavaScript thread (see
+/// `JSProperty.viewDecorateStatements(object:typeName:)`). The member attribute role of `@ExpoView` isolates it to
+/// `@JavaScriptActor`, unless it's `nonisolated` (see `shouldStampJavaScriptActor(onViewMember:)`). Either way, the
+/// compiler doesn't let it use the state of the view on the main actor, only state that is safe there, such as a
+/// `Mutex` that the view updates on the main thread, or a stored property isolated to `@JavaScriptActor`.
 ///
-/// Only instance functions and `nonisolated` instance properties bind. `@JS` reports the other members that it
-/// can't bind on a view (a property that isn't `nonisolated`, a `lazy` or `.cached` property, an initializer, a
-/// static member, `.concurrent`, `.withAsync`, another global actor than `@MainActor`, the runtime parameter, a
-/// closure that isn't `@Sendable` and JavaScript values), and they're left out here, so the build reports only those
-/// errors. A view binds no member written in JavaScript: this reports each use of `#script` (see
-/// `diagnoseScriptCallsInView`) and leaves out its member.
+/// Only instance functions and instance properties bind. `@JS` reports the other members that it can't bind on a
+/// view (a property isolated to another global actor than `@JavaScriptActor`, a `lazy` or `.cached` property, an
+/// initializer, a static member, `.concurrent`, `.withAsync`, a function isolated to another global actor than
+/// `@MainActor`, the runtime parameter, a closure that isn't `@Sendable` and JavaScript values), and they're left out
+/// here, so the build reports only those errors. A view binds no member written in JavaScript: this reports each use
+/// of `#script` (see `diagnoseScriptCallsInView`) and leaves out its member.
 internal func viewMembers(
   of classDecl: ClassDeclSyntax,
   in context: some MacroExpansionContext
@@ -120,10 +122,11 @@ private func isBindableViewFunction(_ funcDecl: FunctionDeclSyntax, attribute: A
     && !funcDecl.signature.parameterClause.parameters.contains(where: isNonSendableClosureParameter)
 }
 
-/// Whether `@ExpoView` binds the `@JS` property to JavaScript: a `nonisolated` instance property that isn't `lazy`
-/// or `.cached`, and has no `async` getter. `@JS` reports each of the others.
+/// Whether `@ExpoView` binds the `@JS` property to JavaScript: an instance property that isn't isolated to another
+/// global actor than `@JavaScriptActor`, isn't `lazy` or `.cached`, and has no `async` getter. `@JS` reports each of
+/// the others.
 private func isBindableViewProperty(_ varDecl: VariableDeclSyntax, attribute: AttributeSyntax) -> Bool {
-  return isNonisolated(varDecl.modifiers)
+  return nonJavaScriptActorGlobalActorAttribute(of: varDecl) == nil
     && !isTypeLevel(varDecl.modifiers)
     && !isLazy(varDecl.modifiers)
     && !hasCachedOption(attribute)
@@ -132,8 +135,39 @@ private func isBindableViewProperty(_ varDecl: VariableDeclSyntax, attribute: At
 }
 
 /// Whether the modifiers make the member `nonisolated`, also as `nonisolated(unsafe)`.
-internal func isNonisolated(_ modifiers: DeclModifierListSyntax) -> Bool {
+private func isNonisolated(_ modifiers: DeclModifierListSyntax) -> Bool {
   return modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
+}
+
+/// Whether `@ExpoView` adds `@JavaScriptActor` to the member of a UIKit view: a `@JS` instance property that doesn't
+/// choose its isolation, with `nonisolated` or a global actor. JavaScript reads and writes a property of a view
+/// synchronously on the JavaScript thread, so the binding calls it there. A function keeps the isolation of the view,
+/// the main actor, and returns a promise.
+internal func shouldStampJavaScriptActor(onViewMember member: some DeclSyntaxProtocol) -> Bool {
+  guard let varDecl = member.as(VariableDeclSyntax.self),
+    varDecl.attributes.firstAttribute(named: "JS") != nil,
+    !isTypeLevel(varDecl.modifiers),
+    !isNonisolated(varDecl.modifiers)
+  else {
+    return false
+  }
+  return !varDecl.attributes.contains(where: hasGlobalActorShape)
+}
+
+/// The global actor attribute of a property of a view, other than `@JavaScriptActor`, or `nil` when it has none. The
+/// binding reads and writes the property on the JavaScript thread without `await`, so a property isolated to
+/// another actor, such as `@MainActor`, can't be used there.
+internal func nonJavaScriptActorGlobalActorAttribute(of varDecl: VariableDeclSyntax) -> AttributeSyntax? {
+  for element in varDecl.attributes where hasGlobalActorShape(element) {
+    guard let attribute = element.as(AttributeSyntax.self) else {
+      continue
+    }
+    let name = attribute.attributeName.trimmedDescription
+    if name != "JavaScriptActor" && !name.hasSuffix(".JavaScriptActor") {
+      return attribute
+    }
+  }
+  return nil
 }
 
 /// Whether the parameter takes a closure whose type isn't `@Sendable`, which `@JS` reports on a view.
