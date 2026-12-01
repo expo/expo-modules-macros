@@ -37,6 +37,35 @@ public final class ScriptErrors: SharedObject {
     set {}
   }
 
+  // expect-error
+  @JS public subscript(index: Int) -> Int {
+    // expect-error
+    #script("return 0;")
+  }
+
+  deinit {
+    // expect-error
+    #script("return;")
+  }
+
+  @JS
+  // expect-error
+  public func padded(text: String, by count: Int = 2) -> String {
+    #script("return text;")
+  }
+
+  @JS
+  // expect-error
+  public func scriptInDefault(text: String = #script("return '';")) -> String {
+    #script("return text;")
+  }
+
+  @JS
+  // expect-error
+  public func label(`my value`: Int) -> String {
+    #script("return '';")
+  }
+
   public func useFromSwift() {
     // expect-error
     _ = format()

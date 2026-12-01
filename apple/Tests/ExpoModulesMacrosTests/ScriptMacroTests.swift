@@ -61,6 +61,9 @@ private let outsideBindingClassMessage =
 private let placementMessage =
   "#script must be the only statement of the body of a @JS function, or of the getter or setter of a @JS property. The script replaces the whole member in JavaScript, so the member can't run Swift code too"
 
+private let unsupportedDeclarationMessage =
+  "#script works only in a @JS function or property: the class macro binds no other declaration to JavaScript"
+
 @Suite("#script")
 struct ScriptMacroTests {
   @Test
@@ -696,13 +699,6 @@ struct ScriptMacroTests {
 
           @JavaScriptActor
           public override class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
-            let secondDescriptor = runtime.createObject()
-            secondDescriptor.setProperty("enumerable", value: true)
-            secondDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
-              let _self = try SharedObject.native(from: this.asObject(in: runtime), as: Cache.self)
-              try Int.encode(_self.second, into: result, in: runtime)
-            }
-            prototype.defineProperty("second", descriptor: secondDescriptor)
           }
 
           @JavaScriptActor
@@ -732,6 +728,131 @@ struct ScriptMacroTests {
           column: 20
         ),
       ]
+    )
+  }
+
+  @Test
+  func
+    `Class macros report #script in a subscript, a deinitializer and a default value of a function written in JavaScript`()
+  {
+    assertExpansion(
+      """
+      @SharedObject
+      public final class Grid: SharedObject {
+        @JS
+        subscript(index: Int) -> Int {
+          #script("return 0;")
+        }
+
+        deinit {
+          #script("return;")
+        }
+
+        @JS
+        func pad(text: String = #script("return '';")) -> String {
+          #script("return text;")
+        }
+      }
+      """,
+      expandedSource: #"""
+        public final class Grid: SharedObject {
+          @JS
+          subscript(index: Int) -> Int {
+            fatalError("This member is implemented in JavaScript")
+          }
+
+          deinit {
+            fatalError("This member is implemented in JavaScript")
+          }
+
+          @JS
+          @available(*, unavailable, message: "'pad(text:)' is implemented in JavaScript")
+          func pad(text: String = fatalError("'pad(text:)' is implemented in JavaScript")) -> String {
+            fatalError("'pad(text:)' is implemented in JavaScript")
+          }
+
+          nonisolated public override class var _jsName: String {
+            "Grid"
+          }
+
+          nonisolated public override class var _jsClassType: (any AnyJavaScriptClass.Type)? {
+            Grid.self
+          }
+
+          nonisolated public override class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
+            super._jsClassType
+          }
+
+          @JavaScriptActor
+          public override class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            try prototype.setProperty("pad", value: runtime.eval(label: "Grid.prototype.pad", "({ \"pad\": function (text) { return text;\n} })[\"pad\"]"))
+          }
+
+          @JavaScriptActor
+          public override class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+          }
+        }
+        """#,
+      diagnostics: [
+        DiagnosticSpec(message: unsupportedDeclarationMessage, line: 5, column: 5),
+        DiagnosticSpec(message: unsupportedDeclarationMessage, line: 9, column: 5),
+        DiagnosticSpec(message: placementMessage, line: 13, column: 27),
+      ],
+      // Without `@JS`, which reports the subscript and the default value itself.
+      macroSpecs: scriptMacroSpecs.filter { $0.key != "JS" }
+    )
+  }
+
+  @Test
+  func `Class macros leave out a property that misuses #script, with its conformance assertion`() {
+    assertExpansion(
+      """
+      @ExpoModule
+      public final class Settings: Module {
+        @JS
+        var options: Options {
+          print("options")
+          #script("return {};")
+        }
+
+        @JS
+        var defaults: Options {
+          Options()
+        }
+      }
+      """,
+      expandedSource: """
+        public final class Settings: Module {
+          @JavaScriptActor
+          var options: Options {
+            print("options")
+            fatalError("'options' is implemented in JavaScript")
+          }
+          @JavaScriptActor
+          var defaults: Options {
+            Options()
+          }
+
+          nonisolated public static let _jsName = "Settings"
+
+          @JavaScriptActor
+          public func _decorateModule(object: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            let defaultsDescriptor = runtime.createObject()
+            defaultsDescriptor.setProperty("enumerable", value: true)
+            defaultsDescriptor.setProperty("get") { [self] (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              try Options.encode(self.defaults, into: result, in: runtime)
+            }
+            object.defineProperty("defaults", descriptor: defaultsDescriptor)
+          }
+
+          private func _assertTypesConformance() {
+            func defaults(_: (some JavaScriptEncodable & ~Copyable).Type) {
+            }
+            defaults(Options.self)
+          }
+        }
+        """,
+      diagnostics: [DiagnosticSpec(message: placementMessage, line: 6, column: 5)]
     )
   }
 
@@ -789,6 +910,68 @@ struct ScriptMacroTests {
             "'.cached' applies only to a getter written in Swift, not to one written in JavaScript. Remove '.cached'",
           line: 11,
           column: 1
+        ),
+      ],
+      macroSpecs: jsOnlySpecs
+    )
+  }
+
+  @Test
+  func `@JS reports a default value and a name that isn't a JavaScript identifier on a member written in JavaScript`() {
+    assertExpansion(
+      """
+      @JS
+      func pad(text: String, by count: Int = 2) -> String {
+        #script("return text;")
+      }
+
+      @JS
+      func label(`my value`: Int, 🐶: Int) -> String {
+        #script("return '';")
+      }
+
+      @JS
+      var tag: String {
+        get { #script("return '';") }
+        set(`new tag`) { #script("this._tag = 1;") }
+      }
+      """,
+      expandedSource: """
+        func pad(text: String, by count: Int = 2) -> String {
+          #script("return text;")
+        }
+        func label(`my value`: Int, 🐶: Int) -> String {
+          #script("return '';")
+        }
+        var tag: String {
+          get { #script("return '';") }
+          set(`new tag`) { #script("this._tag = 1;") }
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "A parameter of a @JS function written in JavaScript can't have a default value: JavaScript calls the script directly, so Swift never applies the default. Make the type optional, such as 'String?', and apply the default in the script",
+          line: 2,
+          column: 38
+        ),
+        DiagnosticSpec(
+          message:
+            "'my value' can't name a parameter of a @JS member written in JavaScript, since it isn't a JavaScript identifier. Rename the parameter",
+          line: 7,
+          column: 12
+        ),
+        DiagnosticSpec(
+          message:
+            "'🐶' can't name a parameter of a @JS member written in JavaScript, since it isn't a JavaScript identifier. Rename the parameter",
+          line: 7,
+          column: 29
+        ),
+        DiagnosticSpec(
+          message:
+            "'new tag' can't name a parameter of a @JS member written in JavaScript, since it isn't a JavaScript identifier. Rename the parameter",
+          line: 14,
+          column: 7
         ),
       ],
       macroSpecs: jsOnlySpecs

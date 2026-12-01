@@ -645,8 +645,10 @@ private func diagnoseCachedOption(
 /// - `.withAsync`, since the script can return a promise itself;
 /// - `.cached`, since the binding defines the script as the getter;
 /// - a runtime parameter, since JavaScript calls the script directly and no binding passes the runtime;
-/// - a parameter without a name, or with a name that JavaScript reserves, since the script reads each
-///   argument by the name of its parameter.
+/// - a default value, since no binding applies it, and the script gets `undefined` for an argument that
+///   JavaScript leaves out;
+/// - a parameter without a name, with a name that isn't a JavaScript identifier, or with a name that
+///   JavaScript reserves, since the script reads each argument by the name of its parameter.
 private func diagnoseScriptMemberOptions(
   of node: AttributeSyntax,
   on declaration: some DeclSyntaxProtocol,
@@ -718,6 +720,18 @@ private func diagnoseScriptMemberOptions(
       )
       continue
     }
+    if let defaultValue = parameter.defaultValue {
+      context.diagnose(
+        Diagnostic(
+          node: defaultValue,
+          message: JSDiagnosticMessage(
+            "A parameter of a @JS function written in JavaScript can't have a default value: JavaScript calls the script directly, so Swift never applies the default. Make the type optional, such as 'String?', and apply the default in the script",
+            id: "script-member-default-value",
+            severity: .error
+          )
+        )
+      )
+    }
     diagnoseScriptParameterName(
       scriptParameterName(of: parameter),
       at: parameter.secondName ?? parameter.firstName,
@@ -727,7 +741,8 @@ private func diagnoseScriptMemberOptions(
 }
 
 /// Reports a parameter of a member written in JavaScript that the script can't read: one without a name,
-/// and one whose name JavaScript reserves, such as `delete`.
+/// one whose name isn't a JavaScript identifier, such as `` `my value` ``, and one whose name JavaScript
+/// reserves, such as `delete`.
 private func diagnoseScriptParameterName(
   _ name: String,
   at token: TokenSyntax,
@@ -740,6 +755,17 @@ private func diagnoseScriptParameterName(
         message: JSDiagnosticMessage(
           "A parameter of a @JS function written in JavaScript needs a name: the script reads the argument by the name of its parameter. Name the parameter, such as '_ value: Int'",
           id: "script-member-unnamed-parameter",
+          severity: .error
+        )
+      )
+    )
+  } else if !isJavaScriptIdentifier(name) {
+    context.diagnose(
+      Diagnostic(
+        node: token,
+        message: JSDiagnosticMessage(
+          "'\(name)' can't name a parameter of a @JS member written in JavaScript, since it isn't a JavaScript identifier. Rename the parameter",
+          id: "script-member-invalid-parameter",
           severity: .error
         )
       )

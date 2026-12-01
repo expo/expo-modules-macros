@@ -88,10 +88,8 @@ internal struct JSClassExpansion {
       {
         continue
       }
-      // A function that uses `#script` in a way that is reported is left out (see `isLeftOutForScript`).
-      if let funcDecl = decl.as(FunctionDeclSyntax.self), memberHasJSAttribute(funcDecl),
-        isLeftOutForScript(funcDecl)
-      {
+      // A member that uses `#script` in a way that is reported is left out (see `isLeftOutForScript`).
+      if memberHasJSAttribute(decl) && isLeftOutForScript(decl) {
         continue
       }
       // A member written in JavaScript has no native conversion to assert.

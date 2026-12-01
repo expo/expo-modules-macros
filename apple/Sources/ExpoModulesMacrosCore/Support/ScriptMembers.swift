@@ -154,6 +154,19 @@ internal func scriptParameterName(of setter: AccessorDeclSyntax) -> String {
   return setter.parameters.map { withoutBackticks($0.name.text) } ?? "newValue"
 }
 
+/// True when `name` is a JavaScript identifier, which can name a parameter: it starts with `$`, `_` or a
+/// character with the Unicode property `ID_Start`, and continues with `$`, a zero-width joiner or
+/// non-joiner, or characters with `ID_Continue`. Swift allows other names, such as a raw identifier
+/// (`` `my value` ``) or an emoji.
+internal func isJavaScriptIdentifier(_ name: String) -> Bool {
+  guard let first = name.unicodeScalars.first, first == "$" || first == "_" || first.properties.isIDStart else {
+    return false
+  }
+  return name.unicodeScalars.dropFirst().allSatisfy { scalar in
+    scalar == "$" || scalar == "\u{200C}" || scalar == "\u{200D}" || scalar.properties.isIDContinue
+  }
+}
+
 /// The words that JavaScript reserves, which can't name a parameter of a function written in JavaScript.
 /// Swift allows some of them as names, such as `delete` or `typeof`.
 internal let javaScriptReservedWords: Set<String> = [
@@ -300,21 +313,35 @@ internal func containsScriptCall(_ node: some SyntaxProtocol) -> Bool {
   return !scriptCalls(in: node).isEmpty
 }
 
-/// True when the class macro leaves a `@JS` function out of the binding because of `#script`: the
-/// function uses `#script` but isn't written in JavaScript, or its script isn't a string literal. The
-/// class macro or `#script` reports both.
-internal func isLeftOutForScript(_ funcDecl: FunctionDeclSyntax) -> Bool {
-  if let call = functionScriptCall(funcDecl) {
-    return scriptSource(of: call) == nil
+/// True when the class macro leaves a `@JS` member out of the binding and out of the conformance
+/// assertions because of `#script`: the member uses `#script` but isn't written in JavaScript, or one of
+/// its scripts isn't a string literal. The class macro or `#script` reports both.
+internal func isLeftOutForScript(_ decl: some DeclSyntaxProtocol) -> Bool {
+  if let funcDecl = decl.as(FunctionDeclSyntax.self) {
+    if let call = functionScriptCall(funcDecl) {
+      return scriptSource(of: call) == nil
+    }
+    return containsScriptCall(funcDecl)
   }
-  return funcDecl.body.map { containsScriptCall($0) } ?? false
+  if let varDecl = decl.as(VariableDeclSyntax.self), containsScriptCall(varDecl) {
+    guard isScriptMember(varDecl), let calls = varDecl.bindings.first.flatMap(propertyScriptCalls) else {
+      return true
+    }
+    if let setter = calls.setter, scriptSource(of: setter.call) == nil {
+      return true
+    }
+    return scriptSource(of: calls.getter) == nil
+  }
+  return false
 }
 
 /// Reports the uses of `#script` in a class body that aren't the body of a member written in
 /// JavaScript. The class macro reads the whole body, so it reports them with any compiler, unlike
 /// `ScriptMacro`, which sees only its lexical context:
 /// - `#script` in a closure, in an initializer, or in a member without `@JS`;
-/// - `#script` next to other statements, or inside another expression or statement;
+/// - `#script` in a declaration other than a function or a property, such as a subscript;
+/// - `#script` next to other statements, inside another expression or statement, or outside the body,
+///   such as in a default value of a parameter;
 /// - `#script` in the initial value of a stored property, or in a property observer;
 /// - a property with one accessor written in JavaScript and one in Swift;
 /// - `#script` in a declaration with more than one binding.
@@ -338,19 +365,20 @@ internal func diagnoseScriptMembers(in memberBlock: MemberBlockSyntax, in contex
       diagnose(direct, .initializer, in: context)
       continue
     }
+    guard decl.is(FunctionDeclSyntax.self) || decl.is(VariableDeclSyntax.self) else {
+      diagnose(direct, .unsupportedDeclaration, in: context)
+      continue
+    }
     guard memberHasJSAttribute(decl) else {
       diagnose(direct, .missingJS, in: context)
       continue
     }
     if let funcDecl = decl.as(FunctionDeclSyntax.self) {
-      if functionScriptCall(funcDecl) == nil {
-        diagnose(direct, .notOnlyStatement, in: context)
-      }
+      let body = functionScriptCall(funcDecl).map { Syntax(fromProtocol: $0).id }
+      diagnose(direct.filter { $0.id != body }, .notOnlyStatement, in: context)
       continue
     }
-    guard let varDecl = decl.as(VariableDeclSyntax.self) else {
-      continue
-    }
+    let varDecl = decl.cast(VariableDeclSyntax.self)
     guard varDecl.bindings.count == 1, let binding = varDecl.bindings.first else {
       diagnose(direct, .multipleBindings, in: context)
       continue
@@ -412,6 +440,7 @@ private enum ScriptMemberMessage: String, ExpoDiagnosticMessage {
   case notOnlyStatement
   case closure
   case initializer
+  case unsupportedDeclaration
   case missingJS
   case storedProperty
   case observer
@@ -429,6 +458,9 @@ private enum ScriptMemberMessage: String, ExpoDiagnosticMessage {
     case .initializer:
       return
         "#script can't be the body of an initializer: JavaScript constructs an instance with the native initializer. Write a static @JS function in JavaScript instead"
+    case .unsupportedDeclaration:
+      return
+        "#script works only in a @JS function or property: the class macro binds no other declaration to JavaScript"
     case .missingJS:
       return
         "#script works only in a @JS member: the class macro binds only the @JS members, so JavaScript wouldn't get this one. Add @JS to the member"
@@ -454,6 +486,8 @@ private enum ScriptMemberMessage: String, ExpoDiagnosticMessage {
       return "script-in-closure"
     case .initializer:
       return "script-in-initializer"
+    case .unsupportedDeclaration:
+      return "script-in-unsupported-declaration"
     case .missingJS:
       return "script-without-js"
     case .storedProperty:
