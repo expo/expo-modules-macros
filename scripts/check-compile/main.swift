@@ -671,7 +671,8 @@ func checkModules() throws -> [String] {
   subclassModule.onCustom(.text("ok"))
   subclassModule.onRange((start: 1, end: 2))
   subclassModule.onNonCopyable(NonCopyablePayload())
-  subclassModule.onDynamic(DynamicPayload(value: 3))
+  subclassModule.onInfo(["count": 3])
+  subclassModule.onItems(nil)
   expect(
     appContext.emittedEvents,
     [
@@ -681,7 +682,8 @@ func checkModules() throws -> [String] {
       "dispatchInline:customEvent",
       "dispatchBlocking:range",
       "dispatchInline:nonCopyable",
-      "dispatch:dynamic:DynamicPayload(value: 3)",
+      "dispatch:info:[\"count\": 3]",
+      "dispatchBlocking:items",
     ],
     "SubclassModule emittedEvents"
   )
@@ -705,18 +707,6 @@ func checkModules() throws -> [String] {
   emitter.onChange(7)
   emitter.onDone()
   expect(appContext.emittedEvents, ["dispatch:change:7", "dispatchInline:done"], "EmitterObject emittedEvents")
-
-  appContext.emittedEvents.removeAll()
-  let plainEmitter = PlainEmitter(appContext: appContext)
-  plainEmitter.onTick(5)
-  plainEmitter.onDynamic(DynamicPayload(value: 4))
-  plainEmitter.onDone()
-  plainEmitter.onRange((start: 1, end: 2))
-  expect(
-    appContext.emittedEvents,
-    ["emit:tick:5", "emit:dynamic:DynamicPayload(value: 4)", "inline:done", "blocking:range"],
-    "PlainEmitter emittedEvents"
-  )
   return failures
 }
 

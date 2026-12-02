@@ -511,7 +511,6 @@ struct ExpandTests {
     #expect(expansion.source.contains("nonisolated public static let _jsName = \"MyModule\""))
     #expect(expansion.source.contains("object.setProperty(\"greet\")"))
     #expect(expansion.source.contains("dispatcher._dispatch(\"tick\")"))
-    #expect(expansion.source.contains("self?.emit(event: \"tick\")"))
     #expect(expansion.source.contains("extension MyModule.Options: nonisolated Record {"))
     #expect(expansion.source.contains("extension CardProps: nonisolated AnyViewProps {"))
     #expect(expansion.source.contains("public typealias Props = CardProps"))

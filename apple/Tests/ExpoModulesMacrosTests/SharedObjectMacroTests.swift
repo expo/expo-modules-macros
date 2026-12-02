@@ -376,39 +376,17 @@ struct SharedObjectMacroTests {
         public final class Player: SharedObject {
           var onTick: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatchInline("tick")
-                }
-              }
-              return { [weak self] in
-                self?.emitInline(event: "tick")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatchInline("tick")
               }
             }
-          }
-
-          private func _assertTypesConformance_onTick() {
-            func onTick(_: (some EventEmitter).Type) {
-            }
-            onTick(Player.self)
           }
           var onReady: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("ready")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "ready")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("ready")
               }
             }
-          }
-
-          private func _assertTypesConformance_onReady() {
-            func onReady(_: (some EventEmitter).Type) {
-            }
-            onReady(Player.self)
           }
 
           nonisolated public override class var _jsName: String {
@@ -2298,39 +2276,17 @@ struct ExpoModuleClassesTests {
         public final class Player: SharedObject {
           var onStatusChange: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("statusChange")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "statusChange")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("statusChange")
               }
             }
-          }
-
-          private func _assertTypesConformance_onStatusChange() {
-            func onStatusChange(_: (some EventEmitter).Type) {
-            }
-            onStatusChange(Player.self)
           }
           var onChange: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("statusChange")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "statusChange")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("statusChange")
               }
             }
-          }
-
-          private func _assertTypesConformance_onChange() {
-            func onChange(_: (some EventEmitter).Type) {
-            }
-            onChange(Player.self)
           }
 
           nonisolated public override class var _jsName: String {

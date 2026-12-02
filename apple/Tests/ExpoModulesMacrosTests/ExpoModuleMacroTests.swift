@@ -2785,39 +2785,17 @@ struct ExpoModuleMacroTests {
         public final class MyModule: Module {
           var onTick: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatchBlocking("tick")
-                }
-              }
-              return { [weak self] in
-                self?.emitBlocking(event: "tick")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatchBlocking("tick")
               }
             }
-          }
-
-          private func _assertTypesConformance_onTick() {
-            func onTick(_: (some EventEmitter).Type) {
-            }
-            onTick(MyModule.self)
           }
           var onReady: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("ready")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "ready")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("ready")
               }
             }
-          }
-
-          private func _assertTypesConformance_onReady() {
-            func onReady(_: (some EventEmitter).Type) {
-            }
-            onReady(MyModule.self)
           }
 
           nonisolated public static let _jsName = "MyModule"
@@ -4199,21 +4177,10 @@ struct ExpoModuleMacroTests {
           var `class`: Int = 1
           var `onClass`: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("class")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "class")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("class")
               }
             }
-          }
-
-          private func `_assertTypesConformance_onClass`() {
-            func `onClass`(_: (some EventEmitter).Type) {
-            }
-            `onClass`(MyModule.self)
           }
 
           nonisolated public static let _jsName = "MyModule"
@@ -4491,39 +4458,17 @@ struct ExpoModuleMacroTests {
         public final class MyModule: Module {
           var onProgress: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("progress")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "progress")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("progress")
               }
             }
-          }
-
-          private func _assertTypesConformance_onProgress() {
-            func onProgress(_: (some EventEmitter).Type) {
-            }
-            onProgress(MyModule.self)
           }
           var progress: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("progress")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "progress")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("progress")
               }
             }
-          }
-
-          private func _assertTypesConformance_progress() {
-            func progress(_: (some EventEmitter).Type) {
-            }
-            progress(MyModule.self)
           }
 
           nonisolated public static let _jsName = "MyModule"

@@ -39,9 +39,7 @@ private func assertExpansion(
 @Suite("@Event macro")
 struct EventMacroTests {
   @Test
-  func
-    `Payload event expands to a getter that captures the event dispatcher or a weak self, and a conformance assertion`()
-  {
+  func `Payload event expands to a getter that captures the event dispatcher, and a conformance assertion`() {
     assertExpansion(
       """
       class MyModule: Module {
@@ -53,21 +51,16 @@ struct EventMacroTests {
         class MyModule: Module {
           var onProgress: (ProgressEvent) -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return { payload in
-                  dispatcher._dispatch("progress", payload)
-                }
-              }
-              return { [weak self] payload in
-                self?.emit(event: "progress", payload: payload)
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatch("progress", payload)
               }
             }
           }
 
           private func _assertTypesConformance_onProgress() {
-            func onProgress(_: (some AnyArgument).Type, _: (some EventEmitter).Type) {
+            func onProgress(_: (some JavaScriptEncodable).Type) {
             }
-            onProgress(ProgressEvent.self, MyModule.self)
+            onProgress(ProgressEvent.self)
           }
         }
         """
@@ -75,7 +68,7 @@ struct EventMacroTests {
   }
 
   @Test
-  func `No-payload event dispatches through the payload-less _dispatch and emit overloads`() {
+  func `No-payload event dispatches through the payload-less _dispatch overload and asserts nothing`() {
     assertExpansion(
       """
       class MyModule: Module {
@@ -87,21 +80,10 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("ready")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "ready")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("ready")
               }
             }
-          }
-
-          private func _assertTypesConformance_onReady() {
-            func onReady(_: (some EventEmitter).Type) {
-            }
-            onReady(MyModule.self)
           }
         }
         """
@@ -121,21 +103,16 @@ struct EventMacroTests {
         class MyModule: Module {
           var onProgress: (ProgressEvent) -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return { payload in
-                  dispatcher._dispatch("progress", payload)
-                }
-              }
-              return { [weak self] payload in
-                self?.emit(event: "progress", payload: payload)
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatch("progress", payload)
               }
             }
           }
 
           private func _assertTypesConformance_onProgress() {
-            func onProgress(_: (some AnyArgument).Type, _: (some EventEmitter).Type) {
+            func onProgress(_: (some JavaScriptEncodable).Type) {
             }
-            onProgress(ProgressEvent.self, MyModule.self)
+            onProgress(ProgressEvent.self)
           }
         }
         """
@@ -155,21 +132,10 @@ struct EventMacroTests {
         class MyModule: Module {
           var onURLChange: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("urlChange")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "urlChange")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("urlChange")
               }
             }
-          }
-
-          private func _assertTypesConformance_onURLChange() {
-            func onURLChange(_: (some EventEmitter).Type) {
-            }
-            onURLChange(MyModule.self)
           }
         }
         """
@@ -189,21 +155,10 @@ struct EventMacroTests {
         class MyModule: Module {
           var online: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("online")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "online")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("online")
               }
             }
-          }
-
-          private func _assertTypesConformance_online() {
-            func online(_: (some EventEmitter).Type) {
-            }
-            online(MyModule.self)
           }
         }
         """
@@ -211,7 +166,7 @@ struct EventMacroTests {
   }
 
   @Test
-  func `Primitive payload asserts only the emitter conformance`() {
+  func `Primitive payload asserts nothing`() {
     assertExpansion(
       """
       class MyModule: Module {
@@ -223,21 +178,10 @@ struct EventMacroTests {
         class MyModule: Module {
           var onCount: (Int) -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return { payload in
-                  dispatcher._dispatch("count", payload)
-                }
-              }
-              return { [weak self] payload in
-                self?.emit(event: "count", payload: payload)
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatch("count", payload)
               }
             }
-          }
-
-          private func _assertTypesConformance_onCount() {
-            func onCount(_: (some EventEmitter).Type) {
-            }
-            onCount(MyModule.self)
           }
         }
         """
@@ -245,7 +189,7 @@ struct EventMacroTests {
   }
 
   @Test
-  func `Payload of nested arrays and String-keyed dictionaries of primitives asserts only the emitter conformance`() {
+  func `Payload of nested arrays and String-keyed dictionaries of primitives asserts nothing`() {
     assertExpansion(
       """
       class MyModule: Module {
@@ -257,21 +201,10 @@ struct EventMacroTests {
         class MyModule: Module {
           var onScores: ([String: [Int]]) -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return { payload in
-                  dispatcher._dispatch("scores", payload)
-                }
-              }
-              return { [weak self] payload in
-                self?.emit(event: "scores", payload: payload)
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatch("scores", payload)
               }
             }
-          }
-
-          private func _assertTypesConformance_onScores() {
-            func onScores(_: (some EventEmitter).Type) {
-            }
-            onScores(MyModule.self)
           }
         }
         """
@@ -279,7 +212,7 @@ struct EventMacroTests {
   }
 
   @Test
-  func `Set payload is asserted, because Set is not an AnyArgument`() {
+  func `Payload of a set of primitives asserts nothing`() {
     assertExpansion(
       """
       class MyModule: Module {
@@ -291,21 +224,10 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTags: (Set<String>) -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return { payload in
-                  dispatcher._dispatch("tags", payload)
-                }
-              }
-              return { [weak self] payload in
-                self?.emit(event: "tags", payload: payload)
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatch("tags", payload)
               }
             }
-          }
-
-          private func _assertTypesConformance_onTags() {
-            func onTags(_: (some AnyArgument).Type, _: (some EventEmitter).Type) {
-            }
-            onTags(Set<String>.self, MyModule.self)
           }
         }
         """
@@ -325,21 +247,10 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: @Sendable () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("ready")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "ready")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("ready")
               }
             }
-          }
-
-          private func _assertTypesConformance_onReady() {
-            func onReady(_: (some EventEmitter).Type) {
-            }
-            onReady(MyModule.self)
           }
         }
         """
@@ -359,21 +270,10 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: () -> Swift.Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("ready")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "ready")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("ready")
               }
             }
-          }
-
-          private func _assertTypesConformance_onReady() {
-            func onReady(_: (some EventEmitter).Type) {
-            }
-            onReady(MyModule.self)
           }
         }
         """
@@ -393,21 +293,10 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: () -> (Void) {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("ready")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "ready")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("ready")
               }
             }
-          }
-
-          private func _assertTypesConformance_onReady() {
-            func onReady(_: (some EventEmitter).Type) {
-            }
-            onReady(MyModule.self)
           }
         }
         """
@@ -415,7 +304,7 @@ struct EventMacroTests {
   }
 
   @Test
-  func `Inline event dispatches through _dispatchInline or emitInline`() {
+  func `Inline event dispatches through _dispatchInline`() {
     assertExpansion(
       """
       class MyModule: Module {
@@ -427,21 +316,16 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTick: (TickEvent) -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return { payload in
-                  dispatcher._dispatchInline("tick", payload)
-                }
-              }
-              return { [weak self] payload in
-                self?.emitInline(event: "tick", payload: payload)
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatchInline("tick", payload)
               }
             }
           }
 
           private func _assertTypesConformance_onTick() {
-            func onTick(_: (some JavaScriptEncodable & ~Copyable).Type, _: (some EventEmitter).Type) {
+            func onTick(_: (some JavaScriptEncodable & ~Copyable).Type) {
             }
-            onTick(TickEvent.self, MyModule.self)
+            onTick(TickEvent.self)
           }
         }
         """
@@ -449,7 +333,7 @@ struct EventMacroTests {
   }
 
   @Test
-  func `Blocking event spelled with the qualified option dispatches through _dispatchBlocking or emitBlocking`() {
+  func `Blocking event spelled with the qualified option dispatches through _dispatchBlocking`() {
     assertExpansion(
       """
       class MyModule: Module {
@@ -461,21 +345,10 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTick: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatchBlocking("tick")
-                }
-              }
-              return { [weak self] in
-                self?.emitBlocking(event: "tick")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatchBlocking("tick")
               }
             }
-          }
-
-          private func _assertTypesConformance_onTick() {
-            func onTick(_: (some EventEmitter).Type) {
-            }
-            onTick(MyModule.self)
           }
         }
         """
@@ -495,21 +368,10 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTick: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatchBlocking("onTick")
-                }
-              }
-              return { [weak self] in
-                self?.emitBlocking(event: "onTick")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatchBlocking("onTick")
               }
             }
-          }
-
-          private func _assertTypesConformance_onTick() {
-            func onTick(_: (some EventEmitter).Type) {
-            }
-            onTick(MyModule.self)
           }
         }
         """
@@ -581,7 +443,7 @@ struct EventMacroTests {
   }
 
   @Test
-  func `Event declared in an extension asserts the extended type`() {
+  func `Event declared in an extension expands the same way`() {
     assertExpansion(
       """
       extension MyModule {
@@ -593,21 +455,10 @@ struct EventMacroTests {
         extension MyModule {
           var onReady: () -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return {
-                  dispatcher._dispatch("ready")
-                }
-              }
-              return { [weak self] in
-                self?.emit(event: "ready")
+              { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("ready")
               }
             }
-          }
-
-          private func _assertTypesConformance_onReady() {
-            func onReady(_: (some EventEmitter).Type) {
-            }
-            onReady(MyModule.self)
           }
         }
         """
@@ -1062,15 +913,8 @@ struct EventMacroTests {
         class MyModule: Module {
           var onMoved: ((x: Int, y: Point)) -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return { payload in
-                  dispatcher._dispatch("moved", payload, encode: { value, slot, runtime in
-                      try JavaScriptValue.encodeTuple(value as (Int, Point), labels: ["x", "y"], into: slot, in: runtime)
-                    })
-                }
-              }
-              return { [weak self] payload in
-                self?.emit(event: "moved", payload: payload, encode: { value, slot, runtime in
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatch("moved", payload, encode: { value, slot, runtime in
                     try JavaScriptValue.encodeTuple(value as (Int, Point), labels: ["x", "y"], into: slot, in: runtime)
                   })
               }
@@ -1078,9 +922,9 @@ struct EventMacroTests {
           }
 
           private func _assertTypesConformance_onMoved() {
-            func onMoved(_: (some JavaScriptEncodable & ~Copyable).Type, _: (some EventEmitter).Type) {
+            func onMoved(_: (some JavaScriptEncodable & ~Copyable).Type) {
             }
-            onMoved(Point.self, MyModule.self)
+            onMoved(Point.self)
           }
         }
         """
@@ -1100,21 +944,16 @@ struct EventMacroTests {
         class MyModule: Module {
           var onValue: (borrowing JavaScriptValue) -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return { payload in
-                  dispatcher._dispatchInline("value", payload)
-                }
-              }
-              return { [weak self] payload in
-                self?.emitInline(event: "value", payload: payload)
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatchInline("value", payload)
               }
             }
           }
 
           private func _assertTypesConformance_onValue() {
-            func onValue(_: (some JavaScriptEncodable & ~Copyable).Type, _: (some EventEmitter).Type) {
+            func onValue(_: (some JavaScriptEncodable & ~Copyable).Type) {
             }
-            onValue(JavaScriptValue.self, MyModule.self)
+            onValue(JavaScriptValue.self)
           }
         }
         """
@@ -1163,53 +1002,72 @@ struct EventMacroTests {
   }
 
   @Test
-  func `Free-form Dictionary, Array, and Swift.Any are skipped for scheduled events and asserted for inline events`() {
+  func `Free-form payloads are encoded by a closure, and a type holding Any in another shape is asserted`() {
     assertExpansion(
       """
       class MyModule: Module {
         @Event
-        var onScheduled: (Dictionary<String, Any>) -> Void
+        var onScheduled: (sending Dictionary<String, Any>) -> Void
         @Event(.inline)
         var onInline: ([String: Any]) -> Void
+        @Event(.blocking)
+        var onBlocking: ([Any]?) -> Void
+        @Event
+        var onNested: ([[String: Any]]) -> Void
+        @Event
+        var onIntKeyed: ([Int: Any]) -> Void
       }
       """,
       expandedSource: """
         class MyModule: Module {
-          var onScheduled: (Dictionary<String, Any>) -> Void {
+          var onScheduled: (sending Dictionary<String, Any>) -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return { payload in
-                  dispatcher._dispatch("scheduled", payload)
-                }
-              }
-              return { [weak self] payload in
-                self?.emit(event: "scheduled", payload: payload)
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatch("scheduled", payload, encode: { value, slot, runtime in
+                    slot.emplace(try JavaScriptValue.encodeAnyDictionary(value, in: runtime))
+                  })
               }
             }
-          }
-
-          private func _assertTypesConformance_onScheduled() {
-            func onScheduled(_: (some EventEmitter).Type) {
-            }
-            onScheduled(MyModule.self)
           }
           var onInline: ([String: Any]) -> Void {
             get {
-              if let dispatcher = self._ownEventDispatcher {
-                return { payload in
-                  dispatcher._dispatchInline("inline", payload)
-                }
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatchInline("inline", payload, encode: { value, slot, runtime in
+                    slot.emplace(try JavaScriptValue.encodeAnyDictionary(value, in: runtime))
+                  })
               }
-              return { [weak self] payload in
-                self?.emitInline(event: "inline", payload: payload)
+            }
+          }
+          var onBlocking: ([Any]?) -> Void {
+            get {
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatchBlocking("blocking", payload, encode: { value, slot, runtime in
+                    slot.emplace(try JavaScriptValue.encodeAny(value as Any, in: runtime))
+                  })
+              }
+            }
+          }
+          var onNested: ([[String: Any]]) -> Void {
+            get {
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatch("nested", payload, encode: { value, slot, runtime in
+                    slot.emplace(try JavaScriptValue.encodeAny(value as Any, in: runtime))
+                  })
+              }
+            }
+          }
+          var onIntKeyed: ([Int: Any]) -> Void {
+            get {
+              { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatch("intKeyed", payload)
               }
             }
           }
 
-          private func _assertTypesConformance_onInline() {
-            func onInline(_: (some JavaScriptEncodable & ~Copyable).Type, _: (some EventEmitter).Type) {
+          private func _assertTypesConformance_onIntKeyed() {
+            func onIntKeyed(_: (some JavaScriptEncodable).Type) {
             }
-            onInline([String: Any].self, MyModule.self)
+            onIntKeyed([Int: Any].self)
           }
         }
         """

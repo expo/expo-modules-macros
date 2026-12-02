@@ -1462,24 +1462,8 @@ public protocol EventEmitter: AnyObject {
   var appContext: AppContext? { get }
 }
 
-extension EventEmitter {
-  /// The event dispatcher of a module or a shared object, or `nil` for any other emitter, which the `@Event` closures
-  /// capture.
-  @inlinable
-  public var _ownEventDispatcher: EventDispatcher? {
-    if let module = self as? BaseModule {
-      return module._eventDispatcher
-    }
-    if let sharedObject = self as? SharedObject {
-      return sharedObject._eventDispatcher
-    }
-    return nil
-  }
-}
-
-/// The event dispatcher of a module or a shared object. The stand-in records each event in the app context of its
-/// emitter, with the name of the method as the prefix, so `main.swift` can tell these events from the ones that the
-/// `EventEmitter` methods record.
+/// The event dispatcher of a module or a shared object, which the `@Event` closures capture. The stand-in records each
+/// event in the app context of its emitter, with the name of the method as the prefix.
 public final class EventDispatcher: @unchecked Sendable {
   weak var emitter: (any EventEmitter)?
 
@@ -1494,13 +1478,6 @@ public final class EventDispatcher: @unchecked Sendable {
   }
 
   public func _dispatch<Payload: JavaScriptEncodable>(_ event: String, _ payload: sending Payload) {
-    record("dispatch:\(event):\(payload)")
-  }
-
-  /// For a payload that conforms to `AnyArgument` but not to `JavaScriptEncodable`, such as `[String: Any]`, which
-  /// `@Event` accepts for a scheduled event.
-  @_disfavoredOverload
-  public func _dispatch<Payload: AnyArgument>(_ event: String, _ payload: sending Payload) {
     record("dispatch:\(event):\(payload)")
   }
 
@@ -1559,75 +1536,6 @@ public final class EventDispatcher: @unchecked Sendable {
       ) throws -> Void
   ) {
     record("dispatchBlocking:\(event)")
-  }
-}
-
-extension EventEmitter {
-  public func emit(event: String) {
-    appContext?.emittedEvents.append("emit:\(event)")
-  }
-
-  public func emit<Payload: JavaScriptEncodable>(event: String, payload: sending Payload) {
-    appContext?.emittedEvents.append("emit:\(event):\(payload)")
-  }
-
-  @_disfavoredOverload
-  public func emit<Payload: AnyArgument>(event: String, payload: sending Payload) {
-    appContext?.emittedEvents.append("emit:\(event):\(payload)")
-  }
-
-  public func emit<Payload>(
-    event: String,
-    payload: sending Payload,
-    encode:
-      @escaping @Sendable @JavaScriptActor (Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime)
-      throws -> Void
-  ) {
-    appContext?.emittedEvents.append("emit:\(event):\(payload)")
-  }
-
-  public func emitInline(event: String) {
-    appContext?.emittedEvents.append("inline:\(event)")
-  }
-
-  public func emitInline<Payload: JavaScriptEncodable & ~Copyable>(event: String, payload: consuming sending Payload) {
-    appContext?.emittedEvents.append("inline:\(event)")
-  }
-
-  public func emitInline<Payload: ~Copyable>(
-    event: String,
-    payload: consuming sending Payload,
-    encode:
-      @escaping @Sendable @JavaScriptActor (
-        consuming Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime
-      ) throws -> Void
-  ) {
-    appContext?.emittedEvents.append("inline:\(event)")
-  }
-
-  @available(*, noasync)
-  public func emitBlocking(event: String) {
-    appContext?.emittedEvents.append("blocking:\(event)")
-  }
-
-  @available(*, noasync)
-  public func emitBlocking<Payload: JavaScriptEncodable & ~Copyable>(
-    event: String,
-    payload: consuming sending Payload
-  ) {
-    appContext?.emittedEvents.append("blocking:\(event)")
-  }
-
-  @available(*, noasync)
-  public func emitBlocking<Payload: ~Copyable>(
-    event: String,
-    payload: consuming sending Payload,
-    encode:
-      @escaping @Sendable @JavaScriptActor (
-        consuming Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime
-      ) throws -> Void
-  ) {
-    appContext?.emittedEvents.append("blocking:\(event)")
   }
 }
 

@@ -165,44 +165,17 @@ public final class SubclassModule: Module, @unchecked Sendable {
   @Event(.inline)
   public var onNonCopyable: (consuming NonCopyablePayload) -> Void
 
+  // Free-form payloads, which aren't `Sendable`, so the Swift 6 language mode needs them `sending`.
   @Event
-  public var onDynamic: (DynamicPayload) -> Void
+  public var onInfo: (sending [String: Any]) -> Void
+
+  @Event(.blocking)
+  public var onItems: (sending [Any]?) -> Void
 
   @JS
   public func echo(_ value: PayloadUnion) -> PayloadUnion {
     return value
   }
-}
-
-// A payload that conforms to `AnyArgument` but not to `JavaScriptEncodable`, which a scheduled `@Event` accepts.
-nonisolated public struct DynamicPayload: AnyArgument, Sendable {
-  public var value: Int
-
-  public init(value: Int) {
-    self.value = value
-  }
-}
-
-// An `EventEmitter` that is neither a module nor a shared object. It has no event dispatcher, so its `@Event` members
-// call the `EventEmitter` methods.
-nonisolated public final class PlainEmitter: EventEmitter, @unchecked Sendable {
-  public weak var appContext: AppContext?
-
-  public init(appContext: AppContext) {
-    self.appContext = appContext
-  }
-
-  @Event
-  public var onTick: (Int) -> Void
-
-  @Event
-  public var onDynamic: (DynamicPayload) -> Void
-
-  @Event(.inline)
-  public var onDone: () -> Void
-
-  @Event(.blocking)
-  public var onRange: ((start: Int, end: Int)) -> Void
 }
 
 // An explicitly `@MainActor`-isolated standalone `@ExpoModule`, exercising `nonisolated AnyModule`
