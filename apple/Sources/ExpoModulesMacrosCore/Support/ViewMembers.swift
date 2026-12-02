@@ -62,7 +62,11 @@ internal func viewMembers(
     return []
   }
   let bindings = functions.map {
-    $0.decorateStatements(object: Phase.prototype.rawValue, receiver: .view(typeName: typeName))
+    $0.decorateStatements(
+      object: Phase.prototype.rawValue,
+      receiver: .view(typeName: typeName),
+      owner: "\(typeName).prototype"
+    )
   }
   var members: [DeclSyntax] = [
     "public nonisolated static var _hasJSMembers: Bool { true }",
