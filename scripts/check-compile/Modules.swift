@@ -3,9 +3,11 @@
 
 import Core
 
-// A `~Copyable` payload for `@Event(.inline)` compile checks.
-public struct NonCopyablePayload: ~Copyable, Sendable, JavaScriptEncodable {
-  nonisolated public init() {}
+// A `~Copyable` payload for `@Event(.inline)` compile checks. It's `nonisolated`, so its conformance to
+// `JavaScriptEncodable` isn't isolated to the main actor with `-default-isolation MainActor`: the event dispatcher
+// encodes the payload on the JavaScript thread.
+nonisolated public struct NonCopyablePayload: ~Copyable, Sendable, JavaScriptEncodable {
+  public init() {}
 
   @JavaScriptActor
   public static func encode(
@@ -163,10 +165,44 @@ public final class SubclassModule: Module, @unchecked Sendable {
   @Event(.inline)
   public var onNonCopyable: (consuming NonCopyablePayload) -> Void
 
+  @Event
+  public var onDynamic: (DynamicPayload) -> Void
+
   @JS
   public func echo(_ value: PayloadUnion) -> PayloadUnion {
     return value
   }
+}
+
+// A payload that conforms to `AnyArgument` but not to `JavaScriptEncodable`, which a scheduled `@Event` accepts.
+nonisolated public struct DynamicPayload: AnyArgument, Sendable {
+  public var value: Int
+
+  public init(value: Int) {
+    self.value = value
+  }
+}
+
+// An `EventEmitter` that is neither a module nor a shared object. It has no event dispatcher, so its `@Event` members
+// call the `EventEmitter` methods.
+nonisolated public final class PlainEmitter: EventEmitter, @unchecked Sendable {
+  public weak var appContext: AppContext?
+
+  public init(appContext: AppContext) {
+    self.appContext = appContext
+  }
+
+  @Event
+  public var onTick: (Int) -> Void
+
+  @Event
+  public var onDynamic: (DynamicPayload) -> Void
+
+  @Event(.inline)
+  public var onDone: () -> Void
+
+  @Event(.blocking)
+  public var onRange: ((start: Int, end: Int)) -> Void
 }
 
 // An explicitly `@MainActor`-isolated standalone `@ExpoModule`, exercising `nonisolated AnyModule`

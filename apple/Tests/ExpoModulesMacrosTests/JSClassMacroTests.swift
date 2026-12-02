@@ -1025,7 +1025,12 @@ struct JSClassMacroTests {
           init() {}
           var onTick: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("tick")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "tick")
               }
             }

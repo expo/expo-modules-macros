@@ -55,7 +55,12 @@ struct JSNameLiteralTests {
           func read() -> Int { 0 }
           var onChange: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("on\"Change")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "on\"Change")
               }
             }

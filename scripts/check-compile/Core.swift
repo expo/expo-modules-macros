@@ -5,7 +5,7 @@
 // `ios/Core/Views/v2/AnyNativeView.swift` and `AnyNativeSwiftUIView.swift` that the expansions and
 // the views of `Views.swift` use. `AnyJavaScriptClass` has the hooks that core requires,
 // `SharedObject` keeps the hooks of `ios/Core/SharedObjects/SharedObject.swift`, `Record` keeps
-// `ios/Core/Records/Record.swift`, and `AnyModule` / `EventEmitter` keep the module and event
+// `ios/Core/Records/Record.swift`, and `AnyModule` / `EventEmitter` / `EventDispatcher` keep the module and event
 // hooks. `_Mutex` is a typealias, as in `ios/Core/ExpoModulesMacros.swift`, of the `Mutex` of the
 // Synchronization framework in place of core's backport. `check-compile.js` builds this file as the `Core` module,
 // with library evolution.
@@ -1463,6 +1463,106 @@ public protocol EventEmitter: AnyObject {
 }
 
 extension EventEmitter {
+  /// The event dispatcher of a module or a shared object, or `nil` for any other emitter, which the `@Event` closures
+  /// capture.
+  @inlinable
+  public var _ownEventDispatcher: EventDispatcher? {
+    if let module = self as? BaseModule {
+      return module._eventDispatcher
+    }
+    if let sharedObject = self as? SharedObject {
+      return sharedObject._eventDispatcher
+    }
+    return nil
+  }
+}
+
+/// The event dispatcher of a module or a shared object. The stand-in records each event in the app context of its
+/// emitter, with the name of the method as the prefix, so `main.swift` can tell these events from the ones that the
+/// `EventEmitter` methods record.
+public final class EventDispatcher: @unchecked Sendable {
+  weak var emitter: (any EventEmitter)?
+
+  init() {}
+
+  private func record(_ entry: String) {
+    emitter?.appContext?.emittedEvents.append(entry)
+  }
+
+  public func _dispatch(_ event: String) {
+    record("dispatch:\(event)")
+  }
+
+  public func _dispatch<Payload: JavaScriptEncodable>(_ event: String, _ payload: sending Payload) {
+    record("dispatch:\(event):\(payload)")
+  }
+
+  /// For a payload that conforms to `AnyArgument` but not to `JavaScriptEncodable`, such as `[String: Any]`, which
+  /// `@Event` accepts for a scheduled event.
+  @_disfavoredOverload
+  public func _dispatch<Payload: AnyArgument>(_ event: String, _ payload: sending Payload) {
+    record("dispatch:\(event):\(payload)")
+  }
+
+  public func _dispatch<Payload>(
+    _ event: String,
+    _ payload: sending Payload,
+    encode:
+      @escaping @Sendable @JavaScriptActor (Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime)
+      throws -> Void
+  ) {
+    record("dispatch:\(event):\(payload)")
+  }
+
+  public func _dispatchInline(_ event: String) {
+    record("dispatchInline:\(event)")
+  }
+
+  public func _dispatchInline<Payload: JavaScriptEncodable & ~Copyable>(
+    _ event: String,
+    _ payload: consuming sending Payload
+  ) {
+    record("dispatchInline:\(event)")
+  }
+
+  public func _dispatchInline<Payload: ~Copyable>(
+    _ event: String,
+    _ payload: consuming sending Payload,
+    encode:
+      @escaping @Sendable @JavaScriptActor (
+        consuming Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime
+      ) throws -> Void
+  ) {
+    record("dispatchInline:\(event)")
+  }
+
+  @available(*, noasync)
+  public func _dispatchBlocking(_ event: String) {
+    record("dispatchBlocking:\(event)")
+  }
+
+  @available(*, noasync)
+  public func _dispatchBlocking<Payload: JavaScriptEncodable & ~Copyable>(
+    _ event: String,
+    _ payload: consuming sending Payload
+  ) {
+    record("dispatchBlocking:\(event)")
+  }
+
+  @available(*, noasync)
+  public func _dispatchBlocking<Payload: ~Copyable>(
+    _ event: String,
+    _ payload: consuming sending Payload,
+    encode:
+      @escaping @Sendable @JavaScriptActor (
+        consuming Payload, borrowing JavaScriptValue.Slot, borrowing JavaScriptRuntime
+      ) throws -> Void
+  ) {
+    record("dispatchBlocking:\(event)")
+  }
+}
+
+extension EventEmitter {
   public func emit(event: String) {
     appContext?.emittedEvents.append("emit:\(event)")
   }
@@ -1574,8 +1674,11 @@ extension AnyModule {
 open class BaseModule: EventEmitter, @unchecked Sendable {
   public weak var appContext: AppContext?
 
+  public let _eventDispatcher = EventDispatcher()
+
   public required init(appContext: AppContext) {
     self.appContext = appContext
+    _eventDispatcher.emitter = self
   }
 }
 
@@ -1769,7 +1872,11 @@ public protocol AnySharedObject: AnyJavaScriptClass {}
 open class SharedObject: AnySharedObject, EventEmitter {
   public weak var appContext: AppContext?
 
-  public init() {}
+  public let _eventDispatcher = EventDispatcher()
+
+  public init() {
+    _eventDispatcher.emitter = self
+  }
 
   open class var _jsName: String {
     return String(describing: self)

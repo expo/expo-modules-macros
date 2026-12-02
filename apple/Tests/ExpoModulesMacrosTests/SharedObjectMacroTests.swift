@@ -376,7 +376,12 @@ struct SharedObjectMacroTests {
         public final class Player: SharedObject {
           var onTick: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatchInline("tick")
+                }
+              }
+              return { [weak self] in
                 self?.emitInline(event: "tick")
               }
             }
@@ -389,7 +394,12 @@ struct SharedObjectMacroTests {
           }
           var onReady: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("ready")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "ready")
               }
             }
@@ -2288,7 +2298,12 @@ struct ExpoModuleClassesTests {
         public final class Player: SharedObject {
           var onStatusChange: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("statusChange")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "statusChange")
               }
             }
@@ -2301,7 +2316,12 @@ struct ExpoModuleClassesTests {
           }
           var onChange: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("statusChange")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "statusChange")
               }
             }

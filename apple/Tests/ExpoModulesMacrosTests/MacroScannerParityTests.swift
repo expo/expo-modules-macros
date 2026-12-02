@@ -159,6 +159,9 @@ struct MacroScannerParityTests {
         #expect(definesNormal || definesLazy)
       }
       #expect(module.events.map(\.jsName) == ["statusChange", "tick", "flush"])
+      #expect(expandedSource.contains("dispatcher._dispatch(\"statusChange\""))
+      #expect(expandedSource.contains("dispatcher._dispatchInline(\"tick\""))
+      #expect(expandedSource.contains("dispatcher._dispatchBlocking(\"flush\""))
       #expect(expandedSource.contains("self?.emit(event: \"statusChange\""))
       #expect(expandedSource.contains("self?.emitInline(event: \"tick\""))
       #expect(expandedSource.contains("self?.emitBlocking(event: \"flush\""))

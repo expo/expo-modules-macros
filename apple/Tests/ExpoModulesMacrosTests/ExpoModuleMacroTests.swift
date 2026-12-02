@@ -2785,7 +2785,12 @@ struct ExpoModuleMacroTests {
         public final class MyModule: Module {
           var onTick: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatchBlocking("tick")
+                }
+              }
+              return { [weak self] in
                 self?.emitBlocking(event: "tick")
               }
             }
@@ -2798,7 +2803,12 @@ struct ExpoModuleMacroTests {
           }
           var onReady: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("ready")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "ready")
               }
             }
@@ -4189,7 +4199,12 @@ struct ExpoModuleMacroTests {
           var `class`: Int = 1
           var `onClass`: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("class")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "class")
               }
             }
@@ -4476,7 +4491,12 @@ struct ExpoModuleMacroTests {
         public final class MyModule: Module {
           var onProgress: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("progress")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "progress")
               }
             }
@@ -4489,7 +4509,12 @@ struct ExpoModuleMacroTests {
           }
           var progress: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("progress")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "progress")
               }
             }

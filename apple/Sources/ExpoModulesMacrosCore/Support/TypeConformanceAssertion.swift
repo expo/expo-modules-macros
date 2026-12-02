@@ -19,9 +19,10 @@ internal let javaScriptEncodableProtocolName = "JavaScriptEncodable"
 /// encodes through the matching payload's `encode`, so both convert in both directions.
 internal let javaScriptCodableProtocolName = "JavaScriptDecodable & JavaScriptEncodable"
 
-/// The protocol a type must conform to for `self.emit(event:…)` to resolve; core conforms
-/// `BaseModule` and `SharedObject` to it. Asserted by `@Event` so attaching it to a type that can't
-/// emit fails with a conformance diagnostic instead of an opaque "no member 'emit'" error.
+/// The protocol a type must conform to for `self._ownEventDispatcher` and `self.emit(event:…)` to
+/// resolve; core conforms `BaseModule` and `SharedObject` to it. Asserted by `@Event` so attaching it
+/// to a type that can't emit fails with a conformance diagnostic instead of an opaque "no member"
+/// error.
 internal let eventEmitterProtocolName = "EventEmitter"
 
 /// Types we never assert because they're statically known to conform: the JS primitives. Asserting

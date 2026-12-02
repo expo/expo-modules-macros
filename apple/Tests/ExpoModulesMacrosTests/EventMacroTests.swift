@@ -39,7 +39,9 @@ private func assertExpansion(
 @Suite("@Event macro")
 struct EventMacroTests {
   @Test
-  func `Payload event expands to a dispatching getter and a conformance assertion`() {
+  func
+    `Payload event expands to a getter that captures the event dispatcher or a weak self, and a conformance assertion`()
+  {
     assertExpansion(
       """
       class MyModule: Module {
@@ -51,7 +53,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onProgress: (ProgressEvent) -> Void {
             get {
-              { [weak self] payload in
+              if let dispatcher = self._ownEventDispatcher {
+                return { payload in
+                  dispatcher._dispatch("progress", payload)
+                }
+              }
+              return { [weak self] payload in
                 self?.emit(event: "progress", payload: payload)
               }
             }
@@ -68,7 +75,7 @@ struct EventMacroTests {
   }
 
   @Test
-  func `No-payload event dispatches through the payload-less emit overload`() {
+  func `No-payload event dispatches through the payload-less _dispatch and emit overloads`() {
     assertExpansion(
       """
       class MyModule: Module {
@@ -80,7 +87,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("ready")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "ready")
               }
             }
@@ -109,7 +121,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onProgress: (ProgressEvent) -> Void {
             get {
-              { [weak self] payload in
+              if let dispatcher = self._ownEventDispatcher {
+                return { payload in
+                  dispatcher._dispatch("progress", payload)
+                }
+              }
+              return { [weak self] payload in
                 self?.emit(event: "progress", payload: payload)
               }
             }
@@ -138,7 +155,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onURLChange: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("urlChange")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "urlChange")
               }
             }
@@ -167,7 +189,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var online: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("online")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "online")
               }
             }
@@ -196,7 +223,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onCount: (Int) -> Void {
             get {
-              { [weak self] payload in
+              if let dispatcher = self._ownEventDispatcher {
+                return { payload in
+                  dispatcher._dispatch("count", payload)
+                }
+              }
+              return { [weak self] payload in
                 self?.emit(event: "count", payload: payload)
               }
             }
@@ -225,7 +257,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onScores: ([String: [Int]]) -> Void {
             get {
-              { [weak self] payload in
+              if let dispatcher = self._ownEventDispatcher {
+                return { payload in
+                  dispatcher._dispatch("scores", payload)
+                }
+              }
+              return { [weak self] payload in
                 self?.emit(event: "scores", payload: payload)
               }
             }
@@ -254,7 +291,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTags: (Set<String>) -> Void {
             get {
-              { [weak self] payload in
+              if let dispatcher = self._ownEventDispatcher {
+                return { payload in
+                  dispatcher._dispatch("tags", payload)
+                }
+              }
+              return { [weak self] payload in
                 self?.emit(event: "tags", payload: payload)
               }
             }
@@ -283,7 +325,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: @Sendable () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("ready")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "ready")
               }
             }
@@ -312,7 +359,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: () -> Swift.Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("ready")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "ready")
               }
             }
@@ -341,7 +393,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: () -> (Void) {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("ready")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "ready")
               }
             }
@@ -358,7 +415,7 @@ struct EventMacroTests {
   }
 
   @Test
-  func `Inline event dispatches through emitInline`() {
+  func `Inline event dispatches through _dispatchInline or emitInline`() {
     assertExpansion(
       """
       class MyModule: Module {
@@ -370,7 +427,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTick: (TickEvent) -> Void {
             get {
-              { [weak self] payload in
+              if let dispatcher = self._ownEventDispatcher {
+                return { payload in
+                  dispatcher._dispatchInline("tick", payload)
+                }
+              }
+              return { [weak self] payload in
                 self?.emitInline(event: "tick", payload: payload)
               }
             }
@@ -387,7 +449,7 @@ struct EventMacroTests {
   }
 
   @Test
-  func `Blocking event spelled with the qualified option dispatches through emitBlocking`() {
+  func `Blocking event spelled with the qualified option dispatches through _dispatchBlocking or emitBlocking`() {
     assertExpansion(
       """
       class MyModule: Module {
@@ -399,7 +461,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTick: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatchBlocking("tick")
+                }
+              }
+              return { [weak self] in
                 self?.emitBlocking(event: "tick")
               }
             }
@@ -428,7 +495,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTick: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatchBlocking("onTick")
+                }
+              }
+              return { [weak self] in
                 self?.emitBlocking(event: "onTick")
               }
             }
@@ -521,7 +593,12 @@ struct EventMacroTests {
         extension MyModule {
           var onReady: () -> Void {
             get {
-              { [weak self] in
+              if let dispatcher = self._ownEventDispatcher {
+                return {
+                  dispatcher._dispatch("ready")
+                }
+              }
+              return { [weak self] in
                 self?.emit(event: "ready")
               }
             }
@@ -985,7 +1062,14 @@ struct EventMacroTests {
         class MyModule: Module {
           var onMoved: ((x: Int, y: Point)) -> Void {
             get {
-              { [weak self] payload in
+              if let dispatcher = self._ownEventDispatcher {
+                return { payload in
+                  dispatcher._dispatch("moved", payload, encode: { value, slot, runtime in
+                      try JavaScriptValue.encodeTuple(value as (Int, Point), labels: ["x", "y"], into: slot, in: runtime)
+                    })
+                }
+              }
+              return { [weak self] payload in
                 self?.emit(event: "moved", payload: payload, encode: { value, slot, runtime in
                     try JavaScriptValue.encodeTuple(value as (Int, Point), labels: ["x", "y"], into: slot, in: runtime)
                   })
@@ -1016,7 +1100,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onValue: (borrowing JavaScriptValue) -> Void {
             get {
-              { [weak self] payload in
+              if let dispatcher = self._ownEventDispatcher {
+                return { payload in
+                  dispatcher._dispatchInline("value", payload)
+                }
+              }
+              return { [weak self] payload in
                 self?.emitInline(event: "value", payload: payload)
               }
             }
@@ -1088,7 +1177,12 @@ struct EventMacroTests {
         class MyModule: Module {
           var onScheduled: (Dictionary<String, Any>) -> Void {
             get {
-              { [weak self] payload in
+              if let dispatcher = self._ownEventDispatcher {
+                return { payload in
+                  dispatcher._dispatch("scheduled", payload)
+                }
+              }
+              return { [weak self] payload in
                 self?.emit(event: "scheduled", payload: payload)
               }
             }
@@ -1101,7 +1195,12 @@ struct EventMacroTests {
           }
           var onInline: ([String: Any]) -> Void {
             get {
-              { [weak self] payload in
+              if let dispatcher = self._ownEventDispatcher {
+                return { payload in
+                  dispatcher._dispatchInline("inline", payload)
+                }
+              }
+              return { [weak self] payload in
                 self?.emitInline(event: "inline", payload: payload)
               }
             }
