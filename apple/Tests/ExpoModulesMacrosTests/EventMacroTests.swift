@@ -1002,20 +1002,18 @@ struct EventMacroTests {
   }
 
   @Test
-  func `Free-form payloads are encoded by a closure, and a type holding Any in another shape is asserted`() {
+  func `Free-form payloads are encoded by a closure`() {
     assertExpansion(
       """
       class MyModule: Module {
         @Event
         var onScheduled: (sending Dictionary<String, Any>) -> Void
         @Event(.inline)
-        var onInline: ([String: Any]) -> Void
+        var onInline: (sending [String: Any]) -> Void
         @Event(.blocking)
-        var onBlocking: ([Any]?) -> Void
+        var onBlocking: (sending [Any]?) -> Void
         @Event
-        var onNested: ([[String: Any]]) -> Void
-        @Event
-        var onIntKeyed: ([Int: Any]) -> Void
+        var onNested: (sending [[String: Any]]) -> Void
       }
       """,
       expandedSource: """
@@ -1029,7 +1027,7 @@ struct EventMacroTests {
               }
             }
           }
-          var onInline: ([String: Any]) -> Void {
+          var onInline: (sending [String: Any]) -> Void {
             get {
               return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatchInline("inline", payload, encode: { value, slot, runtime in
@@ -1038,7 +1036,7 @@ struct EventMacroTests {
               }
             }
           }
-          var onBlocking: ([Any]?) -> Void {
+          var onBlocking: (sending [Any]?) -> Void {
             get {
               return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatchBlocking("blocking", payload, encode: { value, slot, runtime in
@@ -1047,7 +1045,7 @@ struct EventMacroTests {
               }
             }
           }
-          var onNested: ([[String: Any]]) -> Void {
+          var onNested: (sending [[String: Any]]) -> Void {
             get {
               return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatch("nested", payload, encode: { value, slot, runtime in
@@ -1056,21 +1054,117 @@ struct EventMacroTests {
               }
             }
           }
-          var onIntKeyed: ([Int: Any]) -> Void {
+        }
+        """
+    )
+  }
+
+  @Test
+  func `A free-form payload without sending gets a warning with a fix-it that adds sending`() {
+    assertExpansion(
+      """
+      class MyModule: Module {
+        @Event
+        var onInfo: ([String: Any]) -> Void
+      }
+      """,
+      expandedSource: """
+        class MyModule: Module {
+          var onInfo: ([String: Any]) -> Void {
             get {
               return { [dispatcher = self._eventDispatcher] payload in
-                dispatcher._dispatch("intKeyed", payload)
+                dispatcher._dispatch("info", payload, encode: { value, slot, runtime in
+                    slot.emplace(try JavaScriptValue.encodeAnyDictionary(value, in: runtime))
+                  })
               }
             }
           }
-
-          private func _assertTypesConformance_onIntKeyed() {
-            func onIntKeyed(_: (some JavaScriptEncodable).Type) {
-            }
-            onIntKeyed([Int: Any].self)
-          }
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "@Event payload '[String: Any]' isn't Sendable, so in the Swift 6 language mode the event can send it to JavaScript only as 'sending'. Write the type as 'sending [String: Any]'",
+          line: 3,
+          column: 16,
+          severity: .warning,
+          fixIts: [FixItSpec(message: "Add 'sending'")]
+        )
+      ],
+      fixedSource: """
+        class MyModule: Module {
+          @Event
+          var onInfo: (sending [String: Any]) -> Void
         }
         """
+    )
+  }
+
+  @Test
+  func `A free-form payload with another specifier gets the sending warning without a fix-it`() {
+    assertExpansion(
+      """
+      class MyModule: Module {
+        @Event(.inline)
+        var onInfo: (consuming [Any]) -> Void
+      }
+      """,
+      expandedSource: """
+        class MyModule: Module {
+          var onInfo: (consuming [Any]) -> Void {
+            get {
+              return { [dispatcher = self._eventDispatcher] payload in
+                dispatcher._dispatchInline("info", payload, encode: { value, slot, runtime in
+                    slot.emplace(try JavaScriptValue.encodeAnyArray(value, in: runtime))
+                  })
+              }
+            }
+          }
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "@Event payload '[Any]' isn't Sendable, so in the Swift 6 language mode the event can send it to JavaScript only as 'sending'. Write the type as 'sending [Any]'",
+          line: 3,
+          column: 16,
+          severity: .warning
+        )
+      ]
+    )
+  }
+
+  @Test
+  func `A payload holding Any in a shape the free-form methods can't convert produces a diagnostic`() {
+    assertExpansion(
+      """
+      class MyModule: Module {
+        @Event
+        var onIntKeyed: ([Int: Any]) -> Void
+        @Event
+        var onPair: (sending ([String: Any], Int)) -> Void
+      }
+      """,
+      expandedSource: """
+        class MyModule: Module {
+          var onIntKeyed: ([Int: Any]) -> Void
+          var onPair: (sending ([String: Any], Int)) -> Void
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "@Event payload can't be '[Int: Any]': a type holding 'Any' converts to JavaScript only when it's built from 'Any', arrays, String-keyed dictionaries and optionals. Use one of those shapes, such as '[String: Any]', or a @Record",
+          line: 3,
+          column: 20
+        ),
+        DiagnosticSpec(
+          message:
+            "@Event payload can't be '([String: Any], Int)': a type holding 'Any' converts to JavaScript only when it's built from 'Any', arrays, String-keyed dictionaries and optionals. Use one of those shapes, such as '[String: Any]', or a @Record",
+          line: 5,
+          column: 16
+        ),
+      ]
     )
   }
 

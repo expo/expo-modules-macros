@@ -17,11 +17,13 @@ import SwiftSyntaxMacros
 ///   }
 ///
 /// Core gives `BaseModule` and `SharedObject` the `_eventDispatcher`, so `@Event` works in their
-/// subclasses, and a class without it fails with "no member '_eventDispatcher'". The closure captures
-/// only the dispatcher, which doesn't keep its emitter alive after core parts the emitter from its
-/// JavaScript object, so an author can store the closure or hand it to a delegate without extending
-/// the emitter's lifetime. The closure has one strong reference as its context, so in an optimized
-/// build creating it allocates nothing.
+/// subclasses. A class without it, such as an `@ExpoModule` class that doesn't inherit `Module`, fails
+/// with "no member '_eventDispatcher'". The closure captures only the dispatcher, which doesn't keep
+/// its emitter alive after core parts the emitter from its JavaScript object, so an author can store
+/// the closure or hand it to a delegate without extending the emitter's lifetime. A call after that
+/// is dropped: silently for a module, and with a warning that the JavaScript object is no longer
+/// associated for a shared object. The closure has one strong reference as its context, so in an
+/// optimized build creating it allocates nothing.
 ///
 /// A no-payload event (`() -> Void`) dispatches through the dedicated `_dispatch(_:)` overload. The JS
 /// event name defaults to the property name with the conventional `on` prefix stripped (see
@@ -29,9 +31,12 @@ import SwiftSyntaxMacros
 ///
 /// The payload must be `JavaScriptEncodable`. A payload that can't conform, a tuple (see
 /// `TupleConversion`) or a free-form type that holds `Any` (see `FreeFormConversion`), is passed with a
-/// closure that encodes it, as `@JS` encodes such a value. The dispatcher takes the payload as
-/// `sending`, so in the Swift 6 language mode a payload that isn't `Sendable`, such as a free-form one,
-/// needs `sending` in the function type: `(sending [String: Any]) -> Void`. The dispatcher encodes the
+/// closure that encodes it, as `@JS` encodes such a value. A type that holds `Any` in another shape,
+/// such as `[Int: Any]` or a tuple with a free-form element, is an error. The macro sees the type as
+/// written, so a typealias of a free-form type is checked as `JavaScriptEncodable` and fails. The
+/// dispatcher takes the payload as `sending`, so in the Swift 6 language mode a payload that isn't
+/// `Sendable` needs `sending` in the function type: `(sending [String: Any]) -> Void`. The macro warns
+/// about a free-form payload without it, which is never `Sendable`, with a Fix-It that adds it. The dispatcher encodes the
 /// payload on the JS thread, so the compiler reports a payload whose conformance is isolated to the
 /// main actor (for example, a hand-written conformance with `-default-isolation MainActor`) when the
 /// getter isn't isolated to the main actor. The conformances that `@Record` and `@Union` add are
@@ -61,6 +66,9 @@ public struct EventMacro: AccessorMacro {
     in context: some MacroExpansionContext
   ) throws -> [AccessorDeclSyntax] {
     let event = try validatedEvent(of: node, on: declaration)
+    if let warning = notSendingFreeFormPayloadWarning(for: event) {
+      context.diagnose(warning)
+    }
     // The closure's parameter and return types are inferred from the property's declared type
     // through the getter, so the body never has to spell the payload type. The dispatch option
     // picks the dispatcher method. A payload that can't conform to `JavaScriptEncodable` is passed
@@ -84,6 +92,43 @@ public struct EventMacro: AccessorMacro {
       """
     ]
   }
+}
+
+/// The warning for a free-form payload that isn't `sending`. A type that holds `Any` isn't `Sendable`,
+/// and the dispatcher takes the payload as `sending`, so in the Swift 6 language mode the closure
+/// parameter can't be sent unless the function type marks it `sending`. The Fix-It adds `sending` when
+/// the type has no other specifier, which `sending` might not combine with. The accessor expansion
+/// reports it, so it's reported once.
+private func notSendingFreeFormPayloadWarning(for event: EventMember) -> Diagnostic? {
+  guard let parameterType = event.payloadParameterType, let payloadType = event.payloadType,
+    !event.payloadSpecifiers.contains("sending"),
+    freeFormConversion(of: TypeSyntax(stringLiteral: payloadType)) != nil
+  else {
+    return nil
+  }
+  let message = EventDiagnosticMessage(
+    "@Event payload '\(payloadType)' isn't Sendable, so in the Swift 6 language mode the event can send it to JavaScript only as 'sending'. Write the type as 'sending \(payloadType)'",
+    id: "event-free-form-not-sending",
+    severity: .warning
+  )
+  guard event.payloadSpecifiers.isEmpty else {
+    return Diagnostic(node: parameterType, message: message)
+  }
+  let sendingType = TypeSyntax(
+    AttributedTypeSyntax(
+      specifiers: [
+        .simpleTypeSpecifier(SimpleTypeSpecifierSyntax(specifier: .keyword(.sending, trailingTrivia: .space)))
+      ],
+      baseType: parameterType.trimmed
+    )
+  )
+  .with(\.leadingTrivia, parameterType.leadingTrivia)
+  .with(\.trailingTrivia, parameterType.trailingTrivia)
+  let fixIt = FixIt(
+    message: EventFixItMessage("Add 'sending'", id: "event-add-sending"),
+    changes: [.replace(oldNode: Syntax(parameterType), newNode: Syntax(sendingType))]
+  )
+  return Diagnostic(node: parameterType, message: message, fixIts: [fixIt])
 }
 
 /// The closure that encodes a payload of `type` into a slot, for a payload that can't conform to
@@ -154,8 +199,12 @@ extension EventMacro: PeerMacro {
 private struct EventMember {
   let swiftName: String
   let jsName: String
-  /// The payload type as written, or `nil` for a no-payload `() -> Void` event.
+  /// The payload type as written, without its specifiers, or `nil` for a no-payload `() -> Void` event.
   let payloadType: String?
+  /// The payload parameter's type in the declaration, with its specifiers.
+  let payloadParameterType: TypeSyntax?
+  /// The specifiers written before the payload type, such as `sending`.
+  let payloadSpecifiers: [String]
   /// How the event is dispatched, from the `.inline` or `.blocking` option.
   let dispatch: EventDispatch
 
@@ -227,6 +276,8 @@ private func validatedEvent(
     )
   }
   let payloadType: String?
+  var payloadParameterType: TypeSyntax? = nil
+  var payloadSpecifiers: [String] = []
   if let parameter = functionType.parameters.first {
     if parameter.ellipsis != nil {
       throw DiagnosticsError(diagnostics: [
@@ -263,7 +314,21 @@ private func validatedEvent(
         )
       ])
     }
+    // A type that holds `Any` converts only in the shapes of the free-form methods, as for `@JS`.
+    if isUnconvertibleFreeFormType(specified.type) {
+      throw DiagnosticsError(diagnostics: [
+        Diagnostic(
+          node: parameter.type,
+          message: EventDiagnosticMessage(
+            "@Event payload can't be '\(specified.type.trimmedDescription)': a type holding 'Any' converts to JavaScript only when it's built from 'Any', arrays, String-keyed dictionaries and optionals. Use one of those shapes, such as '[String: Any]', or a @Record",
+            id: "event-free-form-unsupported"
+          )
+        )
+      ])
+    }
     payloadType = specified.type.trimmedDescription
+    payloadParameterType = parameter.type
+    payloadSpecifiers = specified.specifiers
   } else {
     payloadType = nil
   }
@@ -275,6 +340,8 @@ private func validatedEvent(
     swiftName: swiftName,
     jsName: jsNameArgument(of: node) ?? swiftStringLiteralContent(defaultEventName(for: withoutBackticks(swiftName))),
     payloadType: payloadType,
+    payloadParameterType: payloadParameterType,
+    payloadSpecifiers: payloadSpecifiers,
     dispatch: dispatch
   )
 }
@@ -341,7 +408,6 @@ private enum EventDispatch {
       return "_dispatchBlocking"
     }
   }
-
 }
 
 /// Reads the dispatch option of an `@Event` attribute. `.inline` and `.blocking` exclude each other.
@@ -551,11 +617,12 @@ private func returnTypeDiagnostic(for returnType: TypeSyntax) -> DiagnosticsErro
 private struct EventDiagnosticMessage: ExpoDiagnosticMessage {
   let message: String
   let id: String
-  let severity: DiagnosticSeverity = .error
+  let severity: DiagnosticSeverity
 
-  init(_ message: String, id: String) {
+  init(_ message: String, id: String, severity: DiagnosticSeverity = .error) {
     self.message = message
     self.id = id
+    self.severity = severity
   }
 }
 
