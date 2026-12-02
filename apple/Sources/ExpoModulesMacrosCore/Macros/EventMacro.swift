@@ -20,8 +20,8 @@ import SwiftSyntaxMacros
 /// subclasses, and a class without it fails with "no member '_eventDispatcher'". The closure captures
 /// only the dispatcher, which doesn't keep its emitter alive after core parts the emitter from its
 /// JavaScript object, so an author can store the closure or hand it to a delegate without extending
-/// the emitter's lifetime. The closure has one strong reference as its context, so creating it
-/// allocates nothing.
+/// the emitter's lifetime. The closure has one strong reference as its context, so in an optimized
+/// build creating it allocates nothing.
 ///
 /// A no-payload event (`() -> Void`) dispatches through the dedicated `_dispatch(_:)` overload. The JS
 /// event name defaults to the property name with the conventional `on` prefix stripped (see
@@ -50,9 +50,10 @@ import SwiftSyntaxMacros
 /// - `@Event(.blocking)` calls `_dispatchBlocking`: the listeners run before the call returns on any
 ///   thread, so a call from another thread blocks until the JS thread runs them.
 ///
-/// As a **peer**, the macro emits a never-called conformance assertion (see
-/// `TypeConformanceAssertion.swift`) checking that the payload type is `JavaScriptEncodable`, so a
-/// payload that can't be sent fails with a clear conformance error on the user's own declaration.
+/// As a **peer**, when the payload type needs a check, the macro emits a never-called conformance
+/// assertion (see `TypeConformanceAssertion.swift`) checking that it is `JavaScriptEncodable`, so a
+/// payload that can't be sent fails with a clear conformance error on the user's own declaration. An
+/// event without a payload, or with a known-conforming primitive or a free-form payload, gets no peer.
 public struct EventMacro: AccessorMacro {
   public static func expansion(
     of node: AttributeSyntax,
