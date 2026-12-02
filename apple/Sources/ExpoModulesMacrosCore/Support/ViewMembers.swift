@@ -23,7 +23,8 @@ import SwiftSyntaxMacros
 /// Only instance functions bind. `@JS` reports the other members that it can't bind on a view (a property, an
 /// initializer, a static member, `.concurrent`, `.withAsync`, another global actor than `@MainActor`, the runtime
 /// parameter, a closure that isn't `@Sendable` and JavaScript values), and they're left out here, so the build
-/// reports only those errors.
+/// reports only those errors. A view binds no member written in JavaScript: this reports each use of `#script`
+/// (see `diagnoseScriptCallsInView`) and leaves out its function.
 internal func viewMembers(
   of classDecl: ClassDeclSyntax,
   in context: some MacroExpansionContext
@@ -39,7 +40,8 @@ internal func viewMembers(
       let originalAttribute = originalFuncDecl.attributes.firstAttribute(named: "JS"),
       let funcDecl = aliases.resolving(originalDecl).as(FunctionDeclSyntax.self),
       let attribute = funcDecl.attributes.firstAttribute(named: "JS"),
-      isBindableViewFunction(funcDecl, attribute: originalAttribute)
+      isBindableViewFunction(funcDecl, attribute: originalAttribute),
+      !containsScriptCall(originalFuncDecl)
     else {
       continue
     }
@@ -55,6 +57,7 @@ internal func viewMembers(
   }
 
   diagnoseJSInIfConfig(in: classDecl.memberBlock, in: context)
+  diagnoseScriptCallsInView(in: classDecl.memberBlock, in: context)
   diagnoseJSNameCollisions(functions: functions, properties: [], in: context)
   diagnoseReservedJSNames(functions: functions, properties: [], on: .view, in: context)
 

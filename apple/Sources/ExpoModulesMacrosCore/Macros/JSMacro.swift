@@ -180,7 +180,7 @@ private func isInBindingClass(_ context: some MacroExpansionContext) -> Bool {
 /// True when the member is declared directly in an `@ExpoView` class, a UIKit view, whose macro binds its
 /// `@JS` functions as view functions.
 private func isInUIKitViewClass(_ context: some MacroExpansionContext) -> Bool {
-  return context.lexicalContext.first?.as(ClassDeclSyntax.self)?.attributes.firstAttribute(named: "ExpoView") != nil
+  return isUIKitViewClass(context.lexicalContext.first)
 }
 
 /// Reports a `@JS` attribute that no macro binds, so the member would be missing in JavaScript without
