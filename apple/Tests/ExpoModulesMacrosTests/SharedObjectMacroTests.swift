@@ -376,14 +376,14 @@ struct SharedObjectMacroTests {
         public final class Player: SharedObject {
           var onTick: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatchInline("tick")
               }
             }
           }
           var onReady: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("ready")
               }
             }
@@ -2276,14 +2276,14 @@ struct ExpoModuleClassesTests {
         public final class Player: SharedObject {
           var onStatusChange: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("statusChange")
               }
             }
           }
           var onChange: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("statusChange")
               }
             }

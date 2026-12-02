@@ -2785,14 +2785,14 @@ struct ExpoModuleMacroTests {
         public final class MyModule: Module {
           var onTick: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatchBlocking("tick")
               }
             }
           }
           var onReady: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("ready")
               }
             }
@@ -4177,7 +4177,7 @@ struct ExpoModuleMacroTests {
           var `class`: Int = 1
           var `onClass`: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("class")
               }
             }
@@ -4458,14 +4458,14 @@ struct ExpoModuleMacroTests {
         public final class MyModule: Module {
           var onProgress: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("progress")
               }
             }
           }
           var progress: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("progress")
               }
             }

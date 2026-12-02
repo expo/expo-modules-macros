@@ -1025,7 +1025,7 @@ struct JSClassMacroTests {
           init() {}
           var onTick: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("tick")
               }
             }

@@ -12,7 +12,7 @@ import SwiftSyntaxMacros
 ///   // expands to:
 ///   var onProgress: (ProgressEvent) -> Void {
 ///     get {
-///       { [dispatcher = self._eventDispatcher] payload in dispatcher._dispatch("progress", payload) }
+///       return { [dispatcher = self._eventDispatcher] payload in dispatcher._dispatch("progress", payload) }
 ///     }
 ///   }
 ///
@@ -78,7 +78,7 @@ public struct EventMacro: AccessorMacro {
     return [
       """
       get {
-        \(raw: closure)
+        return \(raw: closure)
       }
       """
     ]

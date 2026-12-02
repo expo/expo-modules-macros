@@ -51,7 +51,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onProgress: (ProgressEvent) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatch("progress", payload)
               }
             }
@@ -80,7 +80,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("ready")
               }
             }
@@ -103,7 +103,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onProgress: (ProgressEvent) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatch("progress", payload)
               }
             }
@@ -132,7 +132,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onURLChange: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("urlChange")
               }
             }
@@ -155,7 +155,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var online: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("online")
               }
             }
@@ -178,7 +178,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onCount: (Int) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatch("count", payload)
               }
             }
@@ -201,7 +201,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onScores: ([String: [Int]]) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatch("scores", payload)
               }
             }
@@ -224,7 +224,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTags: (Set<String>) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatch("tags", payload)
               }
             }
@@ -247,7 +247,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: @Sendable () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("ready")
               }
             }
@@ -270,7 +270,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: () -> Swift.Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("ready")
               }
             }
@@ -293,7 +293,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onReady: () -> (Void) {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("ready")
               }
             }
@@ -316,7 +316,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTick: (TickEvent) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatchInline("tick", payload)
               }
             }
@@ -345,7 +345,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTick: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatchBlocking("tick")
               }
             }
@@ -368,7 +368,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onTick: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatchBlocking("onTick")
               }
             }
@@ -455,7 +455,7 @@ struct EventMacroTests {
         extension MyModule {
           var onReady: () -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] in
+              return { [dispatcher = self._eventDispatcher] in
                 dispatcher._dispatch("ready")
               }
             }
@@ -913,7 +913,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onMoved: ((x: Int, y: Point)) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatch("moved", payload, encode: { value, slot, runtime in
                     try JavaScriptValue.encodeTuple(value as (Int, Point), labels: ["x", "y"], into: slot, in: runtime)
                   })
@@ -944,7 +944,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onValue: (borrowing JavaScriptValue) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatchInline("value", payload)
               }
             }
@@ -1022,7 +1022,7 @@ struct EventMacroTests {
         class MyModule: Module {
           var onScheduled: (sending Dictionary<String, Any>) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatch("scheduled", payload, encode: { value, slot, runtime in
                     slot.emplace(try JavaScriptValue.encodeAnyDictionary(value, in: runtime))
                   })
@@ -1031,7 +1031,7 @@ struct EventMacroTests {
           }
           var onInline: ([String: Any]) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatchInline("inline", payload, encode: { value, slot, runtime in
                     slot.emplace(try JavaScriptValue.encodeAnyDictionary(value, in: runtime))
                   })
@@ -1040,7 +1040,7 @@ struct EventMacroTests {
           }
           var onBlocking: ([Any]?) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatchBlocking("blocking", payload, encode: { value, slot, runtime in
                     slot.emplace(try JavaScriptValue.encodeAny(value as Any, in: runtime))
                   })
@@ -1049,7 +1049,7 @@ struct EventMacroTests {
           }
           var onNested: ([[String: Any]]) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatch("nested", payload, encode: { value, slot, runtime in
                     slot.emplace(try JavaScriptValue.encodeAny(value as Any, in: runtime))
                   })
@@ -1058,7 +1058,7 @@ struct EventMacroTests {
           }
           var onIntKeyed: ([Int: Any]) -> Void {
             get {
-              { [dispatcher = self._eventDispatcher] payload in
+              return { [dispatcher = self._eventDispatcher] payload in
                 dispatcher._dispatch("intKeyed", payload)
               }
             }
