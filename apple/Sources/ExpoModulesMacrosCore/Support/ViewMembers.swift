@@ -48,7 +48,8 @@ internal func viewMembers(
       let originalAttribute = originalVarDecl.attributes.firstAttribute(named: "JS"),
       let varDecl = aliases.resolving(originalDecl).as(VariableDeclSyntax.self),
       let attribute = varDecl.attributes.firstAttribute(named: "JS"),
-      isBindableViewProperty(varDecl, attribute: originalAttribute)
+      isBindableViewProperty(varDecl, attribute: originalAttribute),
+      !containsScriptCall(originalVarDecl)
     {
       properties.append(
         contentsOf: collectProperties(varDecl: varDecl, attribute: attribute, originalVarDecl: originalVarDecl)

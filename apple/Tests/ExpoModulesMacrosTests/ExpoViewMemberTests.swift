@@ -561,12 +561,16 @@ struct ExpoViewMemberTests {
   }
 
   @Test
-  func `A use of #script in a view is reported, and its function is left out`() {
+  func `A use of #script in a view is reported, and its member is left out`() {
     assertExpansion(
       """
       @ExpoView<PlayerProps>
       final class PlayerView: ExpoNativeView {
         @JS func title() -> String {
+          #script("return 'Player';")
+        }
+
+        @JS var subtitle: String {
           #script("return 'Player';")
         }
 
@@ -580,6 +584,9 @@ struct ExpoViewMemberTests {
           func title() -> String {
             #script("return 'Player';")
           }
+          @JavaScriptActor var subtitle: String {
+            #script("return 'Player';")
+          }
 
           func describe() -> String {
             #script("return this.title();")
@@ -591,7 +598,7 @@ struct ExpoViewMemberTests {
         extension PlayerView: AnyNativeUIKitView {
         }
         """,
-      diagnostics: [(4, 5), (8, 5)].map { position in
+      diagnostics: [(4, 5), (8, 5), (12, 5)].map { position in
         DiagnosticSpec(
           message:
             "#script works only in a @JS member of an @ExpoModule, @SharedObject or @JSClass class: @ExpoView doesn't bind members written in JavaScript. Write the member in Swift",
