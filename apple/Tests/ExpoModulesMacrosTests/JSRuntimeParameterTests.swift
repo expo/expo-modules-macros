@@ -108,7 +108,11 @@ struct JSRuntimeParameterTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "install", received: arguments.count, required: 1, maximum: 2))
               }
               let arg0 = try String.decode(arguments.borrowedValue(at: 0), in: runtime)
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 self.install(arg0, runtime: runtime)
               default:

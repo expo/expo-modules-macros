@@ -25,7 +25,8 @@ internal struct JSConstructor {
   /// otherwise a range check), per-argument decode through `JavaScriptDecodable.decode` on a zero-copy
   /// `arguments.borrowedValue(at:)` (the arity guard proves each index is in bounds) or a wrapper for a
   /// closure argument, then `return [try] <Type>(label: arg0, ...)`. When a trailing run of parameters
-  /// is omittable, the call branches on `arguments.count` so omitted trailing slots are never indexed.
+  /// is omittable, the call branches on `argumentCount` (see `argumentCountLines(required:)`), so omitted
+  /// trailing slots are never indexed.
   private func bodyStatements(typeName: String, functionName: String, indent: String) -> String {
     let required = expoRequiredArgumentCount(for: parameters, runtimeLabel: runtimeLabel)
     let maximum = parameters.count
@@ -42,7 +43,8 @@ internal struct JSConstructor {
     if required == maximum {
       lines.append("return \(callExpression(typeName: typeName, arity: maximum))")
     } else {
-      lines.append("switch arguments.count {")
+      lines.append(contentsOf: argumentCountLines(required: required))
+      lines.append("switch argumentCount {")
       for arity in required...maximum {
         let label = arity == maximum ? "default:" : "case \(arity):"
         lines.append(label)

@@ -39,6 +39,8 @@ public enum JSStorage: @unchecked Sendable {
 public final class JSObjectStorage: @unchecked Sendable {
   public var properties: [String: JSStorage]
   public var boundFunctions: [String] = []
+  /// The synchronous host functions by name, so `main.swift` can call them.
+  public var hostFunctions: [String: JavaScriptRuntime.HostFunctionClosure] = [:]
   public var boundSymbols: [String] = []
   public var definedProperties: [String] = []
   public var lazyProperties: [String] = []
@@ -1311,6 +1313,7 @@ public struct JavaScriptObject: Sendable, ~Copyable {
 
   public func setProperty(_ name: String, function: sending @escaping JavaScriptRuntime.HostFunctionClosure) {
     storage.boundFunctions.append(name)
+    storage.hostFunctions[name] = function
   }
 
   public func setProperty(_ name: String, function: sending @escaping JavaScriptRuntime.AsyncHostFunctionClosure) {

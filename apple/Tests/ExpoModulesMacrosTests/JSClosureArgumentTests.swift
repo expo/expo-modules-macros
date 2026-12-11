@@ -271,7 +271,11 @@ struct JSClosureArgumentTests {
               guard arguments.count >= 0 && arguments.count <= 1 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "start", received: arguments.count, required: 0, maximum: 1))
               }
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 self.start(onDone: nil)
               default:
@@ -468,7 +472,11 @@ struct JSClosureArgumentTests {
               guard arguments.count >= 0 && arguments.count <= 1 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "sync", received: arguments.count, required: 0, maximum: 1))
               }
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 return { runtime in
                   let result = try await self.sync(onProgress: nil)
@@ -524,7 +532,11 @@ struct JSClosureArgumentTests {
               guard arguments.count >= 0 && arguments.count <= 1 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "run", received: arguments.count, required: 0, maximum: 1))
               }
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 self.run()
               default:
@@ -856,7 +868,11 @@ struct JSClosureArgumentTests {
               guard arguments.count >= 0 && arguments.count <= 2 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "run", received: arguments.count, required: 0, maximum: 2))
               }
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 self.run(nil, nil)
               case 1:

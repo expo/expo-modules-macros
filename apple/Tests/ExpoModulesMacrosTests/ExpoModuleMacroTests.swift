@@ -244,7 +244,11 @@ struct ExpoModuleMacroTests {
               }
               let arg0 = try Int.decode(arguments.borrowedValue(at: 0), in: runtime)
               let value: Bool
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 value = self.resize(width: arg0)
               default:
@@ -283,7 +287,11 @@ struct ExpoModuleMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "tag", received: arguments.count, required: 1, maximum: 2))
               }
               let arg0 = try String.decode(arguments.borrowedValue(at: 0), in: runtime)
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 self.tag(name: arg0, note: nil)
               default:
@@ -321,7 +329,11 @@ struct ExpoModuleMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "ping", received: arguments.count, required: 0, maximum: 1))
               }
               let value: Int
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 value = self.ping()
               default:
@@ -400,7 +412,11 @@ struct ExpoModuleMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "tag", received: arguments.count, required: 1, maximum: 2))
               }
               let arg0 = try String.decode(arguments.borrowedValue(at: 0), in: runtime)
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 self.tag(name: arg0, note: nil)
               default:
@@ -812,7 +828,11 @@ struct ExpoModuleMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "find", received: arguments.count, required: 1, maximum: 2))
               }
               let arg0 = try String.decode(arguments.borrowedValue(at: 0), in: runtime)
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 return { runtime in
                   let result = try await self.find(key: arg0, limit: nil)
@@ -1593,7 +1613,11 @@ struct ExpoModuleMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "write", received: arguments.count, required: 1, maximum: 2))
               }
               let arg0 = try String.decode(arguments.borrowedValue(at: 0), in: runtime)
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 self.write(arg0)
               default:
@@ -1606,7 +1630,11 @@ struct ExpoModuleMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "writeAsync", received: arguments.count, required: 1, maximum: 2))
               }
               let arg0 = try String.decode(arguments.borrowedValue(at: 0), in: runtime)
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 return { _ in
                   await { @concurrent () async in
@@ -1959,7 +1987,11 @@ struct ExpoModuleMacroTests {
               guard arguments.count >= 0 && arguments.count <= 1 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "read", received: arguments.count, required: 0, maximum: 1))
               }
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 self.read(value: nil)
               default:
@@ -1971,7 +2003,11 @@ struct ExpoModuleMacroTests {
               guard arguments.count >= 0 && arguments.count <= 1 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "readAsync", received: arguments.count, required: 0, maximum: 1))
               }
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 return { _ in
                   await { @concurrent () async in
@@ -3106,7 +3142,11 @@ struct ExpoModuleMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "tag", received: arguments.count, required: 1, maximum: 2))
               }
               let arg0 = try String.decode(arguments.borrowedValue(at: 0), in: runtime)
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 self.tag(name: arg0, note: nil)
               default:
@@ -3293,7 +3333,11 @@ struct ExpoModuleMacroTests {
               guard arguments.count >= 0 && arguments.count <= 1 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "select", received: arguments.count, required: 0, maximum: 1))
               }
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 self.select(nil)
               default:
@@ -3719,7 +3763,11 @@ struct ExpoModuleMacroTests {
               guard arguments.count >= 0 && arguments.count <= 1 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "keep", received: arguments.count, required: 0, maximum: 1))
               }
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 self.keep(config: nil)
               default:
@@ -3757,7 +3805,11 @@ struct ExpoModuleMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "store", received: arguments.count, required: 1, maximum: 2))
               }
               let arg0 = try JavaScriptValue.decodeAny(arguments.borrowedValue(at: 0).copied(in: runtime), as: [String: [Any]].self, in: runtime)
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 self.store(groups: arg0, rows: nil)
               default:
@@ -4647,7 +4699,11 @@ struct ExpoModuleMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "apply", received: arguments.count, required: 1, maximum: 2))
               }
               let arg0 = try JavaScriptValue.decodeTuple(arguments.borrowedValue(at: 0), labels: ["default", "class"], as: Int.self, String.self, in: runtime)
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 self.apply(arg0, note: nil)
               default:
@@ -4998,7 +5054,11 @@ struct ExpoModuleMacroTests {
               guard arguments.count >= 0 && arguments.count <= 1 else {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "maybeThrows", received: arguments.count, required: 0, maximum: 1))
               }
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 self.maybeThrows()
               default:
@@ -5303,7 +5363,11 @@ struct ExpoModuleMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "ping", received: arguments.count, required: 0, maximum: 1))
               }
               let value: (any CustomProtocol)
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 value = self.`ping`(nil)
               default:
