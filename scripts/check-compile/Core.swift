@@ -1556,6 +1556,7 @@ public protocol AnyModule: AnyObject, AnyArgument {
   static var _jsName: String { get }
   static var _classTypes: [any AnyJavaScriptClass.Type] { get }
   static var _viewTypes: [any AnyNativeView.Type] { get }
+  static var _isAvailableInWorklets: Bool { get }
 
   init(appContext: AppContext)
 
@@ -1571,6 +1572,7 @@ extension AnyModule {
   }
   public static var _classTypes: [any AnyJavaScriptClass.Type] { [] }
   public static var _viewTypes: [any AnyNativeView.Type] { [] }
+  public static var _isAvailableInWorklets: Bool { false }
 
   public func definition() -> ModuleDefinition {
     return ModuleDefinition()
@@ -1599,6 +1601,7 @@ public func registerModule<M: AnyModule>(_ type: M.Type, appContext: AppContext)
   _ = type._jsName
   _ = type._classTypes
   _ = type._viewTypes
+  _ = type._isAvailableInWorklets
   return type.init(appContext: appContext)
 }
 
@@ -1612,11 +1615,17 @@ public macro Event(_ name: String? = nil, _ options: EventOptions...) =
 public macro Event(_ options: EventOptions...) =
   #externalMacro(module: "ExpoModulesMacros", type: "EventMacro")
 
+/// The options of `@ExpoModule`, which the declaration takes.
+public enum ModuleOptions {
+  case worklet
+}
+
 @attached(
   member,
   names: named(_jsName),
   named(_classTypes),
   named(_viewTypes),
+  named(_isAvailableInWorklets),
   named(appContext),
   named(init),
   named(_decorateModule),
@@ -1626,6 +1635,26 @@ public macro Event(_ options: EventOptions...) =
 @attached(extension, conformances: AnyModule, Sendable)
 public macro ExpoModule(
   _ name: String? = nil,
+  _ options: ModuleOptions...,
+  classes: [Any.Type] = [],
+  views: [Any.Type] = []
+) = #externalMacro(module: "ExpoModulesMacros", type: "ExpoModuleMacro")
+
+@attached(
+  member,
+  names: named(_jsName),
+  named(_classTypes),
+  named(_viewTypes),
+  named(_isAvailableInWorklets),
+  named(appContext),
+  named(init),
+  named(_decorateModule),
+  named(_assertTypesConformance)
+)
+@attached(memberAttribute)
+@attached(extension, conformances: AnyModule, Sendable)
+public macro ExpoModule(
+  _ options: ModuleOptions...,
   classes: [Any.Type] = [],
   views: [Any.Type] = []
 ) = #externalMacro(module: "ExpoModulesMacros", type: "ExpoModuleMacro")
@@ -1799,6 +1828,10 @@ open class SharedObject: AnySharedObject, EventEmitter {
     return nil
   }
 
+  open class var _isAvailableInWorklets: Bool {
+    return false
+  }
+
   @JavaScriptActor
   open class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {}
 
@@ -1880,18 +1913,39 @@ open class ViewState<Props: AnyViewProps>: ObservableObject, AnyNativeViewTarget
 public macro ViewState() =
   #externalMacro(module: "ExpoModulesMacros", type: "ViewStateMacro")
 
+/// The options of `@SharedObject`, which the declaration takes.
+public enum SharedObjectOptions {
+  case worklet
+}
+
 @attached(
   member,
   names: named(_jsName),
   named(_jsClassType),
   named(_jsSuperclassType),
+  named(_isAvailableInWorklets),
   named(_decorateClass),
   named(_constructInstance),
   named(_assertTypesConformance)
 )
 @attached(memberAttribute)
 @attached(extension, conformances: AnySharedObject, Sendable)
-public macro SharedObject(_ name: String? = nil) =
+public macro SharedObject(_ name: String? = nil, _ options: SharedObjectOptions...) =
+  #externalMacro(module: "ExpoModulesMacros", type: "SharedObjectMacro")
+
+@attached(
+  member,
+  names: named(_jsName),
+  named(_jsClassType),
+  named(_jsSuperclassType),
+  named(_isAvailableInWorklets),
+  named(_decorateClass),
+  named(_constructInstance),
+  named(_assertTypesConformance)
+)
+@attached(memberAttribute)
+@attached(extension, conformances: AnySharedObject, Sendable)
+public macro SharedObject(_ options: SharedObjectOptions...) =
   #externalMacro(module: "ExpoModulesMacros", type: "SharedObjectMacro")
 
 // MARK: - JavaScript classes

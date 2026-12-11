@@ -86,7 +86,14 @@ public struct SharedObjectMacro: MemberMacro {
       instancesComeFromConstructor: false,
       supportsMainActorFunctions: true
     )
-    return try expansion.members(in: context)
+    var members = try expansion.members(in: context)
+    // Core binds the members of the class in a worklet runtime only for a class with the `.worklet` option. A
+    // subclass inherits the value. Emitted only when the option is present: the default of `SharedObject` is `false`.
+    if hasOption(node, named: "worklet", optionType: "SharedObjectOptions") {
+      let access = classDecl.modifiers.contains { $0.name.tokenKind == .keyword(.open) } ? "open" : "public"
+      members.append("nonisolated \(raw: access) override class var _isAvailableInWorklets: Bool { true }")
+    }
+    return members
   }
 }
 

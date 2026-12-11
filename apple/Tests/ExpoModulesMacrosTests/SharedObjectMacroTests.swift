@@ -249,6 +249,45 @@ struct SharedObjectMacroTests {
   }
 
   @Test
+  func `The worklet option makes the class available in worklet runtimes`() {
+    assertExpansion(
+      """
+      @SharedObject("MyCache", .worklet)
+      open class Cache: SharedObject {
+      }
+      """,
+      expandedSource: """
+        open class Cache: SharedObject {
+
+          nonisolated open override class var _jsName: String {
+            "MyCache"
+          }
+
+          nonisolated open override class var _jsClassType: (any AnyJavaScriptClass.Type)? {
+            Cache.self
+          }
+
+          nonisolated open override class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
+            super._jsClassType
+          }
+
+          @JavaScriptActor
+          open override class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+          }
+
+          @JavaScriptActor
+          open override class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+          }
+
+          nonisolated open override class var _isAvailableInWorklets: Bool {
+            true
+          }
+        }
+        """
+    )
+  }
+
+  @Test
   func `SharedRef subclass binds its @JS members and takes SharedRef arguments`() {
     assertExpansion(
       """
