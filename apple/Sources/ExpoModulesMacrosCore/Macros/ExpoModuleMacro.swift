@@ -140,6 +140,12 @@ public struct ExpoModuleMacro: MemberMacro {
     // JS object name, so they can't diverge.
     emitted.append("nonisolated public static let _jsName = \"\(raw: moduleName)\"")
 
+    // Core builds the module object in a worklet runtime only for a module with the `.worklet` option.
+    // Emitted only when the option is present: the default of `AnyModule` is `false`.
+    if hasOption(node, named: "worklet", optionType: "ModuleOptions") {
+      emitted.append("nonisolated public static var _isAvailableInWorklets: Bool { true }")
+    }
+
     // JavaScript classes are registered by type: core builds each JavaScript class from the hooks of
     // `AnyJavaScriptClass`, which `@SharedObject` implements, with the name from the class's `_jsName`.
     // The element type makes the compiler reject a class that doesn't conform to `AnyJavaScriptClass`.

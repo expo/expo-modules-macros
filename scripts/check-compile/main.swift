@@ -825,10 +825,40 @@ func checkScriptMembers() throws -> [String] {
   return failures
 }
 
+// Checks the `.worklet` option of `@ExpoModule` and `@SharedObject`. Core reads the value of a module through
+// `AnyModule`, so the check reads it through a generic function too.
+func checkWorkletOptions() -> [String] {
+  var failures: [String] = []
+  func expect<T: Equatable>(_ actual: T, _ expected: T, _ label: String) {
+    if actual != expected {
+      failures.append("\(label): \(actual) isn't \(expected)")
+    }
+  }
+  func isAvailableInWorklets<M: AnyModule>(_ type: M.Type) -> Bool {
+    return type._isAvailableInWorklets
+  }
+
+  expect(isAvailableInWorklets(WorkletModule.self), true, "WorkletModule._isAvailableInWorklets")
+  expect(isAvailableInWorklets(NamedWorkletModule.self), true, "NamedWorkletModule._isAvailableInWorklets")
+  expect(isAvailableInWorklets(SubclassModule.self), false, "SubclassModule._isAvailableInWorklets")
+  expect(isAvailableInWorklets(KitchenSinkModule.self), false, "KitchenSinkModule._isAvailableInWorklets")
+  expect(WorkletModule._jsName, "WorkletModule", "WorkletModule._jsName")
+  expect(NamedWorkletModule._jsName, "NamedWorklet", "NamedWorkletModule._jsName")
+  expect(NamedWorkletModule._classTypes.count, 1, "NamedWorkletModule._classTypes")
+
+  expect(WorkletObject._isAvailableInWorklets, true, "WorkletObject._isAvailableInWorklets")
+  expect(WorkletLeaf._isAvailableInWorklets, true, "WorkletLeaf._isAvailableInWorklets")
+  expect(NamedWorkletObject._isAvailableInWorklets, true, "NamedWorkletObject._isAvailableInWorklets")
+  expect(NamedWorkletObject._jsName, "NamedWorkletObject", "NamedWorkletObject._jsName")
+  expect(ChainRoot._isAvailableInWorklets, false, "ChainRoot._isAvailableInWorklets")
+  expect(ChainLeaf._isAvailableInWorklets, false, "ChainLeaf._isAvailableInWorklets")
+  return failures
+}
+
 let failures =
   try await check() + checkViews() + checkViewFunctions() + checkMutexStoredProperty() + checkSharedObjects()
   + checkJSClasses() + checkRecords() + checkUnions()
-  + checkModuleRegistration() + checkModules() + checkScriptMembers()
+  + checkModuleRegistration() + checkModules() + checkScriptMembers() + checkWorkletOptions()
 for failure in failures {
   print("error: \(failure)")
 }

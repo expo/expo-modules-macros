@@ -226,3 +226,18 @@ public final class ScriptObject: SharedObject {
     #script("return new this();")
   }
 }
+
+// Classes with the `.worklet` option, whose members core binds in worklet runtimes too. A subclass inherits the value.
+@SharedObject(.worklet)
+open class WorkletObject: SharedObject {
+  @JS
+  public func ping() -> String {
+    return "pong"
+  }
+}
+
+@SharedObject
+public final class WorkletLeaf: WorkletObject, @unchecked Sendable {}
+
+@SharedObject("NamedWorkletObject", .worklet)
+public final class NamedWorkletObject: SharedObject {}

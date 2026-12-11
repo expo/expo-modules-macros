@@ -217,3 +217,16 @@ public final class ScriptModule {
     #script("return 'ScriptModule';")
   }
 }
+
+// Modules with the `.worklet` option, which core builds in worklet runtimes too: one with only the option, and one
+// that inherits `Module` and has a name, the option and the other arguments.
+@ExpoModule(.worklet)
+public final class WorkletModule {
+  @JS
+  public func add(_ a: Double, _ b: Double) -> Double {
+    return a + b
+  }
+}
+
+@ExpoModule("NamedWorklet", .worklet, classes: [WorkletObject.self])
+public final class NamedWorkletModule: Module, @unchecked Sendable {}
