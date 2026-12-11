@@ -153,6 +153,48 @@ struct ExpoModuleMacroTests {
   }
 
   @Test
+  func `The availableInWorklets option makes the module available in worklet runtimes`() {
+    assertExpansion(
+      """
+      @ExpoModule(.availableInWorklets)
+      public final class MyModule: Module {
+      }
+      """,
+      expandedSource: """
+        public final class MyModule: Module {
+
+          nonisolated public static let _jsName = "MyModule"
+
+          nonisolated public static var _isAvailableInWorklets: Bool {
+            true
+          }
+        }
+        """
+    )
+  }
+
+  @Test
+  func `The availableInWorklets option follows a custom module name`() {
+    assertExpansion(
+      """
+      @ExpoModule("CustomName", ModuleOptions.availableInWorklets)
+      public final class MyModule: Module {
+      }
+      """,
+      expandedSource: """
+        public final class MyModule: Module {
+
+          nonisolated public static let _jsName = "CustomName"
+
+          nonisolated public static var _isAvailableInWorklets: Bool {
+            true
+          }
+        }
+        """
+    )
+  }
+
+  @Test
   func `Sync function is bound directly into the JS object, not described with a Function entry`() {
     assertExpansion(
       """
