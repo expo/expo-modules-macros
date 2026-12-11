@@ -726,7 +726,11 @@ struct JSClassMacroTests {
               throw Exceptions.ArgumentsRangeMismatch((functionName: "Class", received: arguments.count, required: 1, maximum: 3))
             }
             let arg0 = try String.decode(arguments.borrowedValue(at: 0), in: runtime)
-            switch arguments.count {
+            var argumentCount = arguments.count
+            while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+              argumentCount -= 1
+            }
+            switch argumentCount {
             case 1:
               return try `Class`(name: arg0, tag: nil)
             case 2:
@@ -861,7 +865,11 @@ struct JSClassMacroTests {
               throw Exceptions.ArgumentsRangeMismatch((functionName: "Range", received: arguments.count, required: 1, maximum: 2))
             }
             let arg0 = try Int.decode(arguments.borrowedValue(at: 0), in: runtime)
-            switch arguments.count {
+            var argumentCount = arguments.count
+            while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+              argumentCount -= 1
+            }
+            switch argumentCount {
             case 1:
               return Range(arg0, nil)
             default:
