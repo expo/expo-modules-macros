@@ -825,10 +825,44 @@ func checkScriptMembers() throws -> [String] {
   return failures
 }
 
+// Calls the functions of `DefaultArgumentsModule` with arguments left out or passed as `undefined`: a trailing
+// `undefined` gives the default value, the same as a left-out argument.
+@JavaScriptActor
+func checkDefaultArguments() throws -> [String] {
+  var failures: [String] = []
+  let runtime = JavaScriptRuntime()
+  let object = runtime.createObject()
+  try DefaultArgumentsModule(appContext: AppContext(runtime: runtime))._decorateModule(object: object, in: runtime)
+  guard let sum = object.storage.hostFunctions["sum"] else {
+    return ["DefaultArgumentsModule.sum isn't bound"]
+  }
+  let cases: [(arguments: [JSStorage], expected: Double)] = [
+    ([.number(1)], 13),
+    ([.number(1), .undefined], 13),
+    ([.number(1), .undefined, .undefined], 13),
+    ([.number(1), .number(2)], 10),
+    ([.number(1), .number(2), .undefined], 10),
+    ([.number(1), .number(2), .null], 103),
+  ]
+  for (arguments, expected) in cases {
+    let result = JavaScriptValue.Slot()
+    do {
+      try sum(JavaScriptBorrowedValue(storage: .undefined), JavaScriptValuesBuffer(arguments), result, runtime)
+      guard case .number(let actual) = result.takeStorage(), actual == expected else {
+        failures.append("DefaultArgumentsModule.sum(\(arguments)) returned \(result.takeStorage()), not \(expected)")
+        continue
+      }
+    } catch {
+      failures.append("DefaultArgumentsModule.sum(\(arguments)) threw \(error)")
+    }
+  }
+  return failures
+}
+
 let failures =
   try await check() + checkViews() + checkViewFunctions() + checkMutexStoredProperty() + checkSharedObjects()
   + checkJSClasses() + checkRecords() + checkUnions()
-  + checkModuleRegistration() + checkModules() + checkScriptMembers()
+  + checkModuleRegistration() + checkModules() + checkScriptMembers() + checkDefaultArguments()
 for failure in failures {
   print("error: \(failure)")
 }

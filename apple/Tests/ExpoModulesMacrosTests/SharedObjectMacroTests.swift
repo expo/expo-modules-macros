@@ -1067,7 +1067,11 @@ struct SharedObjectMacroTests {
               throw Exceptions.ArgumentsRangeMismatch((functionName: "Cache", received: arguments.count, required: 1, maximum: 2))
             }
             let arg0 = try String.decode(arguments.borrowedValue(at: 0), in: runtime)
-            switch arguments.count {
+            var argumentCount = arguments.count
+            while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+              argumentCount -= 1
+            }
+            switch argumentCount {
             case 1:
               return try Cache(name: arg0, in: runtime)
             default:
@@ -1483,7 +1487,11 @@ struct SharedObjectMacroTests {
               }
               let arg0 = try Int.decode(arguments.borrowedValue(at: 0), in: runtime)
               let value: Bool
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 value = _self.resize(width: arg0)
               default:
@@ -1881,7 +1889,11 @@ struct SharedObjectMacroTests {
             guard arguments.count >= 0 && arguments.count <= 1 else {
               throw Exceptions.ArgumentsRangeMismatch((functionName: "Cache", received: arguments.count, required: 0, maximum: 1))
             }
-            switch arguments.count {
+            var argumentCount = arguments.count
+            while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+              argumentCount -= 1
+            }
+            switch argumentCount {
             case 0:
               return Cache(config: nil)
             default:
@@ -1935,7 +1947,11 @@ struct SharedObjectMacroTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "resolve", received: arguments.count, required: 0, maximum: 1))
               }
               let value: MyRecord?
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 0 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 0:
                 value = _self.resolve(nil)
               default:

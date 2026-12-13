@@ -135,8 +135,8 @@ internal struct JSFunction {
   /// then the decode of the always-present required prefix via `JavaScriptDecodable.decode` on a
   /// zero-copy `arguments.borrowedValue(at:)`; then the call and result encode via
   /// `JavaScriptEncodable.encode`. When a trailing run of parameters is omittable the call branches
-  /// on `arguments.count`, decoding only the slots that branch actually has (`borrowedValue(at:)` is
-  /// unchecked, so a slot the caller didn't pass is never indexed).
+  /// on `argumentCount` (see `argumentCountLines(required:)`), decoding only the slots that branch
+  /// actually has (`borrowedValue(at:)` is unchecked, so a slot the caller didn't pass is never indexed).
   private func bodyStatements(receiver: Receiver, indent: String) -> String {
     let required = requiredArgumentCount
     let maximum = parameters.count
@@ -175,10 +175,11 @@ internal struct JSFunction {
         lines.append(contentsOf: callAndEncodeLines(receiver: receiver, arity: maximum, decodingFrom: required))
       }
     } else if isAsync {
-      // One body per accepted arity, branching on `arguments.count`. A branch decodes its trailing
+      // One body per accepted arity, branching on `argumentCount`. A branch decodes its trailing
       // slots synchronously and returns the async body for that call shape, so each `return` ends
       // the decode phase for its arity.
-      lines.append("switch arguments.count {")
+      lines.append(contentsOf: argumentCountLines(required: required))
+      lines.append("switch argumentCount {")
       for arity in required...maximum {
         let label = arity == maximum ? "default:" : "case \(arity):"
         lines.append(label)
@@ -189,13 +190,14 @@ internal struct JSFunction {
       }
       lines.append("}")
     } else {
-      // One call shape per accepted arity, branching on `arguments.count`. A branch decodes a
+      // One call shape per accepted arity, branching on `argumentCount`. A branch decodes a
       // trailing slot before the call, so this is a `switch` statement (not an expression): a
       // value-returning function declares `value` up front and each branch assigns it.
       if let returnType {
         lines.append("let value: \(expressionType(returnType))")
       }
-      lines.append("switch arguments.count {")
+      lines.append(contentsOf: argumentCountLines(required: required))
+      lines.append("switch argumentCount {")
       for arity in required...maximum {
         let label = arity == maximum ? "default:" : "case \(arity):"
         lines.append(label)
@@ -892,6 +894,19 @@ internal func arityGuardLines(
       throw Exceptions.ArgumentsRangeMismatch((functionName: \(functionNameLiteral), received: arguments.count, required: \(required), maximum: \(maximum)))
     }
     """
+  ]
+}
+
+/// The lines that set `argumentCount`, the number of arguments that the call branches on, for a binding whose
+/// trailing parameters JavaScript can leave out. A trailing `undefined` counts as left out, as it does for a JavaScript
+/// parameter with a default value, so the parameter gets its Swift default. A caller that forwards an optional value,
+/// such as `f(a, options?.b)`, passes `undefined`.
+internal func argumentCountLines(required: Int) -> [String] {
+  return [
+    "var argumentCount = arguments.count",
+    "while argumentCount > \(required) && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {",
+    "  argumentCount -= 1",
+    "}",
   ]
 }
 

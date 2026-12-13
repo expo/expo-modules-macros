@@ -83,7 +83,11 @@ struct ExpoViewMemberTests {
                 throw Exceptions.ArgumentsRangeMismatch((functionName: "seekTo", received: arguments.count, required: 1, maximum: 2))
               }
               let arg0 = try Double.decode(arguments.borrowedValue(at: 0), in: runtime)
-              switch arguments.count {
+              var argumentCount = arguments.count
+              while argumentCount > 1 && arguments.borrowedValue(at: argumentCount - 1).isUndefined() {
+                argumentCount -= 1
+              }
+              switch argumentCount {
               case 1:
                 return { runtime in
                   let result = try await _view.call { _self in

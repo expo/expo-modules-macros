@@ -217,3 +217,13 @@ public final class ScriptModule {
     #script("return 'ScriptModule';")
   }
 }
+
+// A module whose functions have trailing parameters with default values, which JavaScript can leave out or pass as
+// `undefined`.
+@ExpoModule
+public final class DefaultArgumentsModule {
+  @JS
+  public func sum(_ a: Int, _ b: Int = 5, _ c: Int? = 7) -> Int {
+    return a + b + (c ?? 100)
+  }
+}
