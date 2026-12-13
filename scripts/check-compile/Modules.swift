@@ -227,3 +227,16 @@ public final class DefaultArgumentsModule {
     return a + b + (c ?? 100)
   }
 }
+
+// Modules with the `.availableInWorklets` option, which core builds in worklet runtimes too: one with only the
+// option, and one that inherits `Module` and has a name, the option and the other arguments.
+@ExpoModule(.availableInWorklets)
+public final class WorkletModule {
+  @JS
+  public func add(_ a: Double, _ b: Double) -> Double {
+    return a + b
+  }
+}
+
+@ExpoModule("NamedWorklet", .availableInWorklets, classes: [WorkletObject.self])
+public final class NamedWorkletModule: Module, @unchecked Sendable {}
