@@ -296,6 +296,10 @@ struct JSSymbolTests {
           @JavaScriptActor
           public override class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
           }
+
+          nonisolated public override class var _isAvailableInWorklets: Bool {
+            false
+          }
         }
         """
     )

@@ -70,6 +70,7 @@ public struct SharedObjectMacro: MemberMacro {
 
     // A superclass other than `SharedObject` or `SharedRef` may be another `@SharedObject` class, whose
     // JavaScript class is up the prototype chain of this class's prototype and constructor.
+    let mayHaveSharedObjectSuperclass = !inheritsFromAny(classDecl, names: ["SharedObject", "SharedRef"])
     //
     // An instance binding recovers its receiver with `native(from:as:)`, which reads the native state
     // that pairs a shared object with its JavaScript object.
@@ -79,7 +80,7 @@ public struct SharedObjectMacro: MemberMacro {
       macroName: "@SharedObject",
       instanceUnwrapStatement:
         "let _self = try SharedObject.native(from: this.asObject(in: runtime), as: \(typeName).self)",
-      mayInheritJSMembers: !inheritsFromAny(classDecl, names: ["SharedObject", "SharedRef"]),
+      mayInheritJSMembers: mayHaveSharedObjectSuperclass,
       // A shared object always has a `SharedObject` superclass, which implements the hooks.
       isRoot: false,
       // Core creates the JavaScript object of a shared object that native code returns.
@@ -88,11 +89,15 @@ public struct SharedObjectMacro: MemberMacro {
     )
     var members = try expansion.members(in: context)
     // Core binds the members of the class in a worklet runtime only for a class with the `.availableInWorklets`
-    // option. A subclass inherits the value. Emitted only when the option is present: the default of `SharedObject`
-    // is `false`.
-    if hasOption(node, named: "availableInWorklets", optionType: "SharedObjectOptions") {
+    // option. Each class with the macro opts in its own members, so a subclass of a class with the option gets
+    // `false` without it. A direct subclass of `SharedObject` or `SharedRef` gets the `false` of that class, so
+    // nothing is emitted for it. A subclass without the macro adds no members and inherits the value.
+    let isAvailableInWorklets = hasOption(node, named: "availableInWorklets", optionType: "SharedObjectOptions")
+    if isAvailableInWorklets || mayHaveSharedObjectSuperclass {
       let access = classDecl.modifiers.contains { $0.name.tokenKind == .keyword(.open) } ? "open" : "public"
-      members.append("nonisolated \(raw: access) override class var _isAvailableInWorklets: Bool { true }")
+      members.append(
+        "nonisolated \(raw: access) override class var _isAvailableInWorklets: Bool { \(raw: isAvailableInWorklets) }"
+      )
     }
     return members
   }
