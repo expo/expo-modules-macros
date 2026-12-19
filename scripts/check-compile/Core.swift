@@ -2037,7 +2037,7 @@ open class ExpoNativeView {
     self.appContext = appContext
   }
 
-  /// As in core, the view deinitializes on the main actor. `@ExpoView` adds `isolated deinit {}` to a view that
+  /// As in core, the view deinitializes on the main actor. `@ExpoView` adds `@MainActor deinit {}` to a view that
   /// declares no `deinit`.
   isolated deinit {}
 }

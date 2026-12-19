@@ -36,8 +36,8 @@ private func assertExpansion(
 private let nonisolatedDeinitMessage =
   "The deinit of an @ExpoView class must run on the main actor, like the deinit of ExpoNativeView. Change it to `isolated deinit`"
 
-private let conditionalDeinitMessage =
-  "The deinit is only in some #if configurations. In the others, the view gets an implicit deinit that a library-evolution .swiftinterface declares as nonisolated, and the interface fails to verify. Declare `isolated deinit` outside the #if, and put the #if in its body"
+private let nonisolatedClassDeinitMessage =
+  "The deinit of an @ExpoView class must run on the main actor, like the deinit of ExpoNativeView. Change it to `@MainActor deinit`, because a nonisolated class can't have an `isolated deinit`"
 
 @Suite("@ExpoView macro")
 struct ExpoViewMacroTests {
@@ -60,7 +60,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -85,7 +85,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -127,7 +127,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -179,7 +179,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
         class ThrowingCardView: ExpoNativeView {
@@ -187,7 +187,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
         class ReturningCardView: ExpoNativeView {
@@ -195,7 +195,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -249,7 +249,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -279,7 +279,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
         class OtherCardView: ExpoNativeView {
@@ -287,7 +287,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -313,7 +313,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -338,7 +338,7 @@ struct ExpoViewMacroTests {
 
           public nonisolated static let _jsName = "FancyCard"
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -361,7 +361,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = MyModule.CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -384,7 +384,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -407,7 +407,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
         """
@@ -415,7 +415,7 @@ struct ExpoViewMacroTests {
   }
 
   @Test
-  func `A class without a deinit gets an isolated deinit`() {
+  func `A class without a deinit gets a @MainActor deinit`() {
     assertExpansion(
       """
       @ExpoView<CardProps>
@@ -429,7 +429,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -466,12 +466,138 @@ struct ExpoViewMacroTests {
   }
 
   @Test
-  func `An internal class with a deinit in an #if clause gets no second deinit and no warning`() {
+  func `A nonisolated class gets a @MainActor deinit and keeps its own`() {
+    assertExpansion(
+      """
+      @ExpoView<CardProps>
+      public nonisolated final class CardView: ExpoNativeView {
+      }
+
+      @ExpoView<CardProps>
+      nonisolated final class OtherView: ExpoNativeView {
+        @MainActor deinit {}
+      }
+      """,
+      expandedSource: """
+        public nonisolated final class CardView: ExpoNativeView {
+
+          public typealias Props = CardProps
+
+          @MainActor deinit {
+          }
+        }
+        nonisolated final class OtherView: ExpoNativeView {
+          @MainActor deinit {}
+
+          public typealias Props = CardProps
+        }
+
+        extension CardView: AnyNativeUIKitView {
+        }
+
+        extension OtherView: AnyNativeUIKitView {
+        }
+        """
+    )
+  }
+  @Test
+  func `A deinit of a nonisolated class without @MainActor gets a fix-it that marks it @MainActor`() {
+    assertExpansion(
+      """
+      @ExpoView<CardProps>
+      nonisolated final class CardView: ExpoNativeView {
+        deinit {}
+      }
+
+      @ExpoView<CardProps>
+      nonisolated final class IsolatedView: ExpoNativeView {
+        isolated deinit {}
+      }
+
+      @ExpoView<CardProps>
+      nonisolated final class NonisolatedView: ExpoNativeView {
+        nonisolated
+        deinit {}
+      }
+      """,
+      expandedSource: """
+        nonisolated final class CardView: ExpoNativeView {
+          deinit {}
+
+          public typealias Props = CardProps
+        }
+        nonisolated final class IsolatedView: ExpoNativeView {
+          isolated deinit {}
+
+          public typealias Props = CardProps
+        }
+        nonisolated final class NonisolatedView: ExpoNativeView {
+          nonisolated
+          deinit {}
+
+          public typealias Props = CardProps
+        }
+
+        extension CardView: AnyNativeUIKitView {
+        }
+
+        extension IsolatedView: AnyNativeUIKitView {
+        }
+
+        extension NonisolatedView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message: nonisolatedClassDeinitMessage,
+          line: 3,
+          column: 3,
+          fixIts: [FixItSpec(message: "Mark the deinit '@MainActor'")]
+        ),
+        DiagnosticSpec(
+          message: nonisolatedClassDeinitMessage,
+          line: 8,
+          column: 12,
+          fixIts: [FixItSpec(message: "Replace 'isolated' with '@MainActor'")]
+        ),
+        DiagnosticSpec(
+          message: nonisolatedClassDeinitMessage,
+          line: 14,
+          column: 3,
+          fixIts: [FixItSpec(message: "Replace 'nonisolated' with '@MainActor'")]
+        ),
+      ],
+      applyFixIts: [
+        "Mark the deinit '@MainActor'", "Replace 'isolated' with '@MainActor'",
+        "Replace 'nonisolated' with '@MainActor'",
+      ],
+      fixedSource: """
+        @ExpoView<CardProps>
+        nonisolated final class CardView: ExpoNativeView {
+          @MainActor deinit {}
+        }
+
+        @ExpoView<CardProps>
+        nonisolated final class IsolatedView: ExpoNativeView {
+          @MainActor deinit {}
+        }
+
+        @ExpoView<CardProps>
+        nonisolated final class NonisolatedView: ExpoNativeView {
+          @MainActor
+          deinit {}
+        }
+        """
+    )
+  }
+
+  @Test
+  func `A class with its deinit only under #if gets one in a #if for the other configurations`() {
     assertExpansion(
       """
       @ExpoView<CardProps>
       final class CardView: ExpoNativeView {
-        #if DEBUG
+        #if DEBUG // Logs the release.
         isolated deinit {
           print("released")
         }
@@ -480,13 +606,18 @@ struct ExpoViewMacroTests {
       """,
       expandedSource: """
         final class CardView: ExpoNativeView {
-          #if DEBUG
+          #if DEBUG // Logs the release.
           isolated deinit {
             print("released")
           }
           #endif
 
           public typealias Props = CardProps
+
+          #if !DEBUG
+          @MainActor deinit {
+          }
+          #endif
         }
 
         extension CardView: AnyNativeUIKitView {
@@ -494,7 +625,6 @@ struct ExpoViewMacroTests {
         """
     )
   }
-
   @Test
   func `A deinit that isn't isolated produces an error with a fix-it that marks it isolated`() {
     assertExpansion(
@@ -595,6 +725,11 @@ struct ExpoViewMacroTests {
           #endif
 
           public typealias Props = CardProps
+
+          #if !DEBUG
+          @MainActor deinit {
+          }
+          #endif
         }
 
         extension CardView: AnyNativeUIKitView {
@@ -681,6 +816,16 @@ struct ExpoViewMacroTests {
       final class OtherView: ExpoNativeView {
         @_Concurrency.MainActor deinit {}
       }
+
+      @ExpoView<CardProps>
+      final class SelectorView: ExpoNativeView {
+        @_Concurrency::MainActor deinit {}
+      }
+
+      @ExpoView<CardProps>
+      final class SwiftSelectorView: ExpoNativeView {
+        @Swift::MainActor deinit {}
+      }
       """,
       expandedSource: """
         final class CardView: ExpoNativeView {
@@ -693,16 +838,31 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
         }
+        final class SelectorView: ExpoNativeView {
+          @_Concurrency::MainActor deinit {}
+
+          public typealias Props = CardProps
+        }
+        final class SwiftSelectorView: ExpoNativeView {
+          @Swift::MainActor deinit {}
+
+          public typealias Props = CardProps
+        }
 
         extension CardView: AnyNativeUIKitView {
         }
 
         extension OtherView: AnyNativeUIKitView {
         }
+
+        extension SelectorView: AnyNativeUIKitView {
+        }
+
+        extension SwiftSelectorView: AnyNativeUIKitView {
+        }
         """
     )
   }
-
   @Test
   func `A nonisolated(unsafe) deinit gets a fix-it that replaces it with isolated`() {
     assertExpansion(
@@ -808,40 +968,73 @@ struct ExpoViewMacroTests {
   }
 
   @Test
-  func `A public class with its deinit in only some #if configurations gets a warning`() {
+  func `A #elseif without an #else gets a deinit for the configurations of neither clause`() {
     assertExpansion(
       """
       @ExpoView<CardProps>
       public final class CardView: ExpoNativeView {
-        #if DEBUG
-        isolated deinit {
-          print("released")
-        }
+        #if os(iOS)
+        isolated deinit {}
+        #elseif os(macOS) || os(tvOS)
+        isolated deinit {}
         #endif
       }
       """,
       expandedSource: """
         public final class CardView: ExpoNativeView {
-          #if DEBUG
-          isolated deinit {
-            print("released")
-          }
+          #if os(iOS)
+          isolated deinit {}
+          #elseif os(macOS) || os(tvOS)
+          isolated deinit {}
           #endif
 
           public typealias Props = CardProps
+
+          #if !(os(iOS) || os(macOS) || os(tvOS))
+          @MainActor deinit {
+          }
+          #endif
         }
 
         extension CardView: AnyNativeUIKitView {
         }
-        """,
-      diagnostics: [
-        DiagnosticSpec(message: conditionalDeinitMessage, line: 4, column: 12, severity: .warning)
-      ]
+        """
     )
   }
-
   @Test
-  func `An open class with a deinit missing from a nested #if clause gets a warning`() {
+  func `An empty #if clause gets a deinit for its configurations`() {
+    assertExpansion(
+      """
+      @ExpoView<CardProps>
+      final class CardView: ExpoNativeView {
+        #if DEBUG
+        #else
+        isolated deinit {}
+        #endif
+      }
+      """,
+      expandedSource: """
+        final class CardView: ExpoNativeView {
+          #if DEBUG
+          #else
+          isolated deinit {}
+          #endif
+
+          public typealias Props = CardProps
+
+          #if DEBUG
+          @MainActor deinit {
+          }
+          #endif
+        }
+
+        extension CardView: AnyNativeUIKitView {
+        }
+        """
+    )
+  }
+  @Test
+  func `A deinit missing from a nested #if clause gets one in a #if for that configuration`() {
     assertExpansion(
       """
       @ExpoView<CardProps>
@@ -866,19 +1059,20 @@ struct ExpoViewMacroTests {
           #endif
 
           public typealias Props = CardProps
+
+          #if !(DEBUG || os(macOS))
+          @MainActor deinit {
+          }
+          #endif
         }
 
         extension CardView: AnyNativeUIKitView {
         }
-        """,
-      diagnostics: [
-        DiagnosticSpec(message: conditionalDeinitMessage, line: 4, column: 12, severity: .warning)
-      ]
+        """
     )
   }
-
   @Test
-  func `A public class with a deinit in every #if configuration gets no warning and no second deinit`() {
+  func `A class with a deinit in every #if configuration gets no second deinit`() {
     assertExpansion(
       """
       @ExpoView<CardProps>
@@ -1540,7 +1734,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
         """,
@@ -1563,7 +1757,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -1607,7 +1801,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -1714,7 +1908,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
         struct SecondView: View {
@@ -1738,7 +1932,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -1783,7 +1977,7 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 

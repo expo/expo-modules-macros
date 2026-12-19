@@ -111,7 +111,7 @@ struct ExpoViewMemberTests {
             }
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -156,7 +156,7 @@ struct ExpoViewMemberTests {
             }
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -210,7 +210,7 @@ struct ExpoViewMemberTests {
             load(Source.self, returning: Status.self)
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -235,7 +235,7 @@ struct ExpoViewMemberTests {
 
           public typealias Props = PlayerProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -276,7 +276,7 @@ struct ExpoViewMemberTests {
 
           public typealias Props = PlayerProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -381,7 +381,7 @@ struct ExpoViewMemberTests {
             }
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -463,7 +463,7 @@ struct ExpoViewMemberTests {
             describe(JavaScriptValue.self)
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -525,7 +525,7 @@ struct ExpoViewMemberTests {
             }
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -554,7 +554,7 @@ struct ExpoViewMemberTests {
 
           public typealias Props = PlayerProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -664,7 +664,7 @@ struct ExpoViewMemberTests {
             prototype.defineProperty("kind", descriptor: kindDescriptor)
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -763,7 +763,7 @@ struct ExpoViewMemberTests {
 
           public typealias Props = PlayerProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -900,7 +900,7 @@ struct ExpoViewMemberTests {
             prototype.defineProperty("volume", descriptor: volumeDescriptor)
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -968,7 +968,7 @@ struct ExpoViewMemberTests {
             prototype.defineProperty("label", descriptor: labelDescriptor)
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -1043,7 +1043,7 @@ struct ExpoViewMemberTests {
             prototype.defineProperty("level", descriptor: levelDescriptor)
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -1119,7 +1119,7 @@ struct ExpoViewMemberTests {
             }
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -1213,7 +1213,7 @@ struct ExpoViewMemberTests {
             prototype.defineProperty("position", descriptor: positionDescriptor)
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -1302,7 +1302,7 @@ struct ExpoViewMemberTests {
           prototype.defineProperty("count", descriptor: countDescriptor)
         }
 
-        isolated deinit {
+        @MainActor deinit {
         }
       }
 
@@ -1372,7 +1372,7 @@ struct ExpoViewMemberTests {
 
           public typealias Props = PlayerProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -1427,7 +1427,7 @@ struct ExpoViewMemberTests {
 
           public typealias Props = PlayerProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -1491,7 +1491,7 @@ struct ExpoViewMemberTests {
 
           public typealias Props = PlayerProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -1524,7 +1524,7 @@ struct ExpoViewMemberTests {
 
           public typealias Props = PlayerProps
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 
@@ -1577,7 +1577,7 @@ struct ExpoViewMemberTests {
             }
           }
 
-          isolated deinit {
+          @MainActor deinit {
           }
         }
 

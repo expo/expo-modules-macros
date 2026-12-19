@@ -21,7 +21,7 @@ public final class CardView: ExpoNativeView {
 final class NamedCardView: ExpoNativeView {}
 
 // A UIKit view with its own `isolated deinit`, so `@ExpoView` doesn't add one. A view without a `deinit`, such as
-// `CardView`, gets `isolated deinit {}`: with library evolution, the `.swiftinterface` declares an implicit `deinit` as
+// `CardView`, gets `@MainActor deinit {}`: with library evolution, the `.swiftinterface` declares an implicit `deinit` as
 // nonisolated, which overrides the `isolated deinit` of `ExpoNativeView` with a different isolation, so the interface
 // fails to verify.
 @ExpoView<PublicProps>
@@ -48,6 +48,28 @@ public final class ConditionalDeinitView: ExpoNativeView {
 public final class MainActorDeinitView: ExpoNativeView {
   @MainActor deinit {}
 }
+
+// A UIKit view with its `deinit` only in debug builds. `check-compile.js` doesn't define `DEBUG`, so the interface
+// verifies only with the `deinit` that `@ExpoView` adds in a `#if` for the other builds.
+@ExpoView<PublicProps>
+public final class DebugDeinitView: ExpoNativeView {
+  #if DEBUG
+  isolated deinit {}
+  #endif
+}
+
+// A UIKit view with its `deinit` only on macOS, where `check-compile.js` runs, so the `deinit` that `@ExpoView` adds
+// for other platforms isn't compiled, and the two don't collide.
+@ExpoView<PublicProps>
+public final class MacDeinitView: ExpoNativeView {
+  #if os(macOS)
+  isolated deinit {}
+  #endif
+}
+
+// A `nonisolated` UIKit view. It can't have an `isolated deinit`, so the `deinit` that `@ExpoView` adds is `@MainActor`.
+@ExpoView<PublicProps>
+public nonisolated final class NonisolatedCardView: ExpoNativeView {}
 
 // A SwiftUI view. A parent view can call `hasAppContext()` outside of `body`, where only the stored
 // `appContext` has the app context.
