@@ -6,7 +6,7 @@
 ///
 /// Every declaration and member carries the `platforms` that build it, and the ones that can be
 /// written with an access modifier carry the `accessLevel` they spell. A declaration no platform
-/// builds is not reported.
+/// builds is not reported. Each one with a `///` or `/** */` comment carries it in `docComment`.
 
 /// One Apple OS that builds a declaration.
 struct ExportedPlatform: Encodable, Equatable {
@@ -98,6 +98,9 @@ struct ExportedFunction: Encodable, Equatable {
 
   var platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   /// The `name` of the `@SharedObject` or `@JSClass` superclass that declares the member, or `nil` for a
   /// member of the type itself. Set on the members that a class inherits (see
   /// `ExportedSurface.mergingInheritedMembers(through:)`).
@@ -109,7 +112,7 @@ struct ExportedFunction: Encodable, Equatable {
 
   /// The flags are encoded under their TS-keyword spellings.
   private enum CodingKeys: String, CodingKey {
-    case name, jsName, symbol, parameters, returns, accessLevel, platforms, inheritedFrom
+    case name, jsName, symbol, parameters, returns, accessLevel, platforms, docComment, inheritedFrom
     case isAsync = "async"
     case isThrowing = "throws"
     case isStatic = "static"
@@ -165,6 +168,9 @@ struct ExportedProperty: Encodable, Equatable {
 
   var platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   /// The `name` of the `@SharedObject` or `@JSClass` superclass that declares the member, or `nil` for a
   /// member of the type itself. Set on the members that a class inherits (see
   /// `ExportedSurface.mergingInheritedMembers(through:)`).
@@ -175,7 +181,7 @@ struct ExportedProperty: Encodable, Equatable {
   var scope: String? = nil
 
   private enum CodingKeys: String, CodingKey {
-    case name, jsName, symbol, type, defaultValue, accessLevel, platforms, inheritedFrom
+    case name, jsName, symbol, type, defaultValue, accessLevel, platforms, docComment, inheritedFrom
     case isReadonly = "readonly"
     case isStatic = "static"
   }
@@ -191,6 +197,7 @@ struct ExportedProperty: Encodable, Equatable {
     try container.encodeIfPresent(defaultValue, forKey: .defaultValue)
     try container.encodeIfPresent(accessLevel, forKey: .accessLevel)
     try container.encode(platforms, forKey: .platforms)
+    try container.encodeIfPresent(docComment, forKey: .docComment)
     try container.encodeIfPresent(inheritedFrom, forKey: .inheritedFrom)
   }
 }
@@ -216,6 +223,9 @@ struct ExportedRecordProperty: Encodable, Equatable {
 
   let platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   /// Whether JS must supply this property, matching the macro's `RecordProperty.isRequired`. Encoded
   /// as `required`.
   var isRequired: Bool {
@@ -223,7 +233,7 @@ struct ExportedRecordProperty: Encodable, Equatable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case name, type, defaultValue, accessLevel, platforms
+    case name, type, defaultValue, accessLevel, platforms, docComment
     case isOptional = "optional"
     case isRequired = "required"
   }
@@ -237,6 +247,7 @@ struct ExportedRecordProperty: Encodable, Equatable {
     try container.encodeIfPresent(defaultValue, forKey: .defaultValue)
     try container.encodeIfPresent(accessLevel, forKey: .accessLevel)
     try container.encode(platforms, forKey: .platforms)
+    try container.encodeIfPresent(docComment, forKey: .docComment)
   }
 }
 
@@ -261,13 +272,16 @@ struct ExportedEvent: Encodable, Equatable {
 
   var platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   /// The `name` of the `@SharedObject` superclass that declares the event, or `nil` for an event of the
   /// type itself. Set on the events that a class inherits (see
   /// `ExportedSurface.mergingInheritedMembers(through:)`).
   var inheritedFrom: String? = nil
 
   private enum CodingKeys: String, CodingKey {
-    case name, jsName, payload, dispatch, accessLevel, platforms, inheritedFrom
+    case name, jsName, payload, dispatch, accessLevel, platforms, docComment, inheritedFrom
   }
 
   func encode(to encoder: Encoder) throws {
@@ -278,6 +292,7 @@ struct ExportedEvent: Encodable, Equatable {
     try container.encode(dispatch, forKey: .dispatch)
     try container.encodeIfPresent(accessLevel, forKey: .accessLevel)
     try container.encode(platforms, forKey: .platforms)
+    try container.encodeIfPresent(docComment, forKey: .docComment)
     try container.encodeIfPresent(inheritedFrom, forKey: .inheritedFrom)
   }
 }
@@ -304,6 +319,9 @@ struct ExportedModule: Encodable, Equatable {
 
   let platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   /// Absolute source path, matching `scan-packages`.
   let file: String
 }
@@ -329,6 +347,9 @@ struct ExportedInitializer: Encodable, Equatable {
   let accessLevel: String?
 
   let platforms: [ExportedPlatform]
+
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
 }
 
 /// A `@SharedObject` or `@JSClass` type: a JS class with an optional `@JS init` constructor plus its `@JS`
@@ -368,6 +389,9 @@ struct ExportedJSClass: Encodable, Equatable {
 
   let platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   let file: String
 
   /// The superclass as written, without generic arguments, or `nil` when there is none or it is
@@ -381,7 +405,8 @@ struct ExportedJSClass: Encodable, Equatable {
   var ownNativeRefType: String?? = .none
 
   private enum CodingKeys: String, CodingKey {
-    case name, jsName, initializer, sharedRef, superclass, functions, properties, events, accessLevel, platforms, file
+    case name, jsName, initializer, sharedRef, superclass, functions, properties, events, accessLevel, platforms
+    case docComment, file
   }
 }
 
@@ -427,6 +452,9 @@ struct ExportedRecord: Encodable, Equatable {
 
   let platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   let file: String
 }
 
@@ -449,8 +477,11 @@ struct ExportedEnumCase: Encodable, Equatable {
 
   let platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   private enum CodingKeys: String, CodingKey {
-    case name, rawValue, platforms
+    case name, rawValue, platforms, docComment
   }
 
   func encode(to encoder: Encoder) throws {
@@ -458,6 +489,7 @@ struct ExportedEnumCase: Encodable, Equatable {
     try container.encode(name, forKey: .name)
     try container.encodeIfPresent(rawValue, forKey: .rawValue)
     try container.encode(platforms, forKey: .platforms)
+    try container.encodeIfPresent(docComment, forKey: .docComment)
   }
 }
 
@@ -482,10 +514,13 @@ struct ExportedEnum: Encodable, Equatable {
 
   let platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   let file: String
 
   private enum CodingKeys: String, CodingKey {
-    case name, rawType, cases, accessLevel, platforms, file
+    case name, rawType, cases, accessLevel, platforms, docComment, file
   }
 
   func encode(to encoder: Encoder) throws {
@@ -495,6 +530,7 @@ struct ExportedEnum: Encodable, Equatable {
     try container.encode(cases, forKey: .cases)
     try container.encodeIfPresent(accessLevel, forKey: .accessLevel)
     try container.encode(platforms, forKey: .platforms)
+    try container.encodeIfPresent(docComment, forKey: .docComment)
     try container.encode(file, forKey: .file)
   }
 }
@@ -512,8 +548,11 @@ struct ExportedUnionMember: Encodable, Equatable {
 
   let platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   private enum CodingKeys: String, CodingKey {
-    case name, type, platforms
+    case name, type, platforms, docComment
   }
 }
 
@@ -535,6 +574,9 @@ struct ExportedUnion: Encodable, Equatable {
   let accessLevel: String?
 
   let platforms: [ExportedPlatform]
+
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
 
   let file: String
 }
@@ -588,10 +630,13 @@ struct ExportedView: Encodable, Equatable {
 
   let platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   let file: String
 
   private enum CodingKeys: String, CodingKey {
-    case name, jsName, propsType, props, events, functions, properties, accessLevel, platforms, file
+    case name, jsName, propsType, props, events, functions, properties, accessLevel, platforms, docComment, file
   }
 }
 
@@ -614,6 +659,9 @@ struct ExportedViewProp: Encodable, Equatable {
 
   var platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   /// The qualified name of the `@ViewProps` struct that declares the prop, which its refs are looked up
   /// from: the view's props struct, or a struct that it extends. Set when the prop is copied into a view.
   /// Not encoded.
@@ -629,7 +677,7 @@ struct ExportedViewProp: Encodable, Equatable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case name, type, defaultValue, accessLevel, platforms
+    case name, type, defaultValue, accessLevel, platforms, docComment
     case isOptional = "optional"
   }
 
@@ -641,6 +689,7 @@ struct ExportedViewProp: Encodable, Equatable {
     try container.encodeIfPresent(defaultValue, forKey: .defaultValue)
     try container.encodeIfPresent(accessLevel, forKey: .accessLevel)
     try container.encode(platforms, forKey: .platforms)
+    try container.encodeIfPresent(docComment, forKey: .docComment)
   }
 }
 
@@ -659,12 +708,15 @@ struct ExportedViewEvent: Encodable, Equatable {
 
   var platforms: [ExportedPlatform]
 
+  /// The documentation comment (see `docComment(of:)`), or `nil` when there is none.
+  var docComment: String? = nil
+
   /// The qualified name of the `@ViewProps` struct that declares the event, which the refs of its
   /// payload are looked up from, as for `ExportedViewProp.scope`. Not encoded.
   var scope: String? = nil
 
   private enum CodingKeys: String, CodingKey {
-    case name, payload, accessLevel, platforms
+    case name, payload, accessLevel, platforms, docComment
   }
 }
 
@@ -753,7 +805,7 @@ enum ExportedEventDispatch: String, Encodable, Equatable {
 /// replaces the `sync` flag of an event with `dispatch`; version 12 adds the `symbol` of a function or
 /// property bound with `@JS(symbol: ...)`, which then has no `jsName`; version 13 adds the `@JSClass`
 /// classes in `classes` and the `class` ref kind. A new field that older consumers can ignore, such as
-/// `views`, doesn't change the version.
+/// `views` or `docComment`, doesn't change the version.
 let scanExportsSchemaVersion = 13
 
 /// The `scan-exports` result: the surface plus the run's stats. A distinct envelope from
