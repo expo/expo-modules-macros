@@ -36,6 +36,9 @@ private func assertExpansion(
 private let nonisolatedDeinitMessage =
   "The deinit of an @ExpoView class must run on the main actor, like the deinit of ExpoNativeView. Change it to `isolated deinit`"
 
+private let conditionalDeinitMessage =
+  "The deinit is only in some #if configurations. In the others, the view gets an implicit deinit that a library-evolution .swiftinterface declares as nonisolated, and the interface fails to verify. Declare `isolated deinit` outside the #if, and put the #if in its body"
+
 @Suite("@ExpoView macro")
 struct ExpoViewMacroTests {
   @Test
@@ -463,7 +466,7 @@ struct ExpoViewMacroTests {
   }
 
   @Test
-  func `A class with a deinit in an #if clause gets no second deinit`() {
+  func `An internal class with a deinit in an #if clause gets no second deinit and no warning`() {
     assertExpansion(
       """
       @ExpoView<CardProps>
@@ -662,6 +665,261 @@ struct ExpoViewMacroTests {
       diagnostics: [
         DiagnosticSpec(message: nonisolatedDeinitMessage, line: 3, column: 20)
       ]
+    )
+  }
+
+  @Test
+  func `Module-qualified @MainActor deinits are accepted`() {
+    assertExpansion(
+      """
+      @ExpoView<CardProps>
+      final class CardView: ExpoNativeView {
+        @Swift.MainActor deinit {}
+      }
+
+      @ExpoView<CardProps>
+      final class OtherView: ExpoNativeView {
+        @_Concurrency.MainActor deinit {}
+      }
+      """,
+      expandedSource: """
+        final class CardView: ExpoNativeView {
+          @Swift.MainActor deinit {}
+
+          public typealias Props = CardProps
+        }
+        final class OtherView: ExpoNativeView {
+          @_Concurrency.MainActor deinit {}
+
+          public typealias Props = CardProps
+        }
+
+        extension CardView: AnyNativeUIKitView {
+        }
+
+        extension OtherView: AnyNativeUIKitView {
+        }
+        """
+    )
+  }
+
+  @Test
+  func `A nonisolated(unsafe) deinit gets a fix-it that replaces it with isolated`() {
+    assertExpansion(
+      """
+      @ExpoView<CardProps>
+      final class CardView: ExpoNativeView {
+        nonisolated(unsafe) deinit {}
+      }
+      """,
+      expandedSource: """
+        final class CardView: ExpoNativeView {
+          nonisolated(unsafe) deinit {}
+
+          public typealias Props = CardProps
+        }
+
+        extension CardView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message: nonisolatedDeinitMessage,
+          line: 3,
+          column: 23,
+          fixIts: [FixItSpec(message: "Replace 'nonisolated(unsafe)' with 'isolated'")]
+        )
+      ],
+      applyFixIts: ["Replace 'nonisolated(unsafe)' with 'isolated'"],
+      fixedSource: """
+        @ExpoView<CardProps>
+        final class CardView: ExpoNativeView {
+          isolated deinit {}
+        }
+        """
+    )
+  }
+
+  @Test
+  func `The deinit fix-its keep a comment before the deinit and a modifier on its own line`() {
+    assertExpansion(
+      """
+      @ExpoView<CardProps>
+      final class CardView: ExpoNativeView {
+        /// Releases the card.
+        deinit {}
+      }
+
+      @ExpoView<CardProps>
+      final class OtherView: ExpoNativeView {
+        nonisolated
+        deinit {}
+      }
+      """,
+      expandedSource: """
+        final class CardView: ExpoNativeView {
+          /// Releases the card.
+          deinit {}
+
+          public typealias Props = CardProps
+        }
+        final class OtherView: ExpoNativeView {
+          nonisolated
+          deinit {}
+
+          public typealias Props = CardProps
+        }
+
+        extension CardView: AnyNativeUIKitView {
+        }
+
+        extension OtherView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message: nonisolatedDeinitMessage,
+          line: 4,
+          column: 3,
+          fixIts: [FixItSpec(message: "Mark the deinit 'isolated'")]
+        ),
+        DiagnosticSpec(
+          message: nonisolatedDeinitMessage,
+          line: 10,
+          column: 3,
+          fixIts: [FixItSpec(message: "Replace 'nonisolated' with 'isolated'")]
+        ),
+      ],
+      applyFixIts: ["Mark the deinit 'isolated'", "Replace 'nonisolated' with 'isolated'"],
+      fixedSource: """
+        @ExpoView<CardProps>
+        final class CardView: ExpoNativeView {
+          /// Releases the card.
+          isolated deinit {}
+        }
+
+        @ExpoView<CardProps>
+        final class OtherView: ExpoNativeView {
+          isolated
+          deinit {}
+        }
+        """
+    )
+  }
+
+  @Test
+  func `A public class with its deinit in only some #if configurations gets a warning`() {
+    assertExpansion(
+      """
+      @ExpoView<CardProps>
+      public final class CardView: ExpoNativeView {
+        #if DEBUG
+        isolated deinit {
+          print("released")
+        }
+        #endif
+      }
+      """,
+      expandedSource: """
+        public final class CardView: ExpoNativeView {
+          #if DEBUG
+          isolated deinit {
+            print("released")
+          }
+          #endif
+
+          public typealias Props = CardProps
+        }
+
+        extension CardView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(message: conditionalDeinitMessage, line: 4, column: 12, severity: .warning)
+      ]
+    )
+  }
+
+  @Test
+  func `An open class with a deinit missing from a nested #if clause gets a warning`() {
+    assertExpansion(
+      """
+      @ExpoView<CardProps>
+      open class CardView: ExpoNativeView {
+        #if DEBUG
+        isolated deinit {}
+        #else
+        #if os(macOS)
+        isolated deinit {}
+        #endif
+        #endif
+      }
+      """,
+      expandedSource: """
+        open class CardView: ExpoNativeView {
+          #if DEBUG
+          isolated deinit {}
+          #else
+          #if os(macOS)
+          isolated deinit {}
+          #endif
+          #endif
+
+          public typealias Props = CardProps
+        }
+
+        extension CardView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(message: conditionalDeinitMessage, line: 4, column: 12, severity: .warning)
+      ]
+    )
+  }
+
+  @Test
+  func `A public class with a deinit in every #if configuration gets no warning and no second deinit`() {
+    assertExpansion(
+      """
+      @ExpoView<CardProps>
+      public final class CardView: ExpoNativeView {
+        #if DEBUG
+        isolated deinit {
+          print("released")
+        }
+        #elseif os(macOS)
+        #if canImport(AppKit)
+        isolated deinit {}
+        #else
+        @MainActor deinit {}
+        #endif
+        #else
+        isolated deinit {}
+        #endif
+      }
+      """,
+      expandedSource: """
+        public final class CardView: ExpoNativeView {
+          #if DEBUG
+          isolated deinit {
+            print("released")
+          }
+          #elseif os(macOS)
+          #if canImport(AppKit)
+          isolated deinit {}
+          #else
+          @MainActor deinit {}
+          #endif
+          #else
+          isolated deinit {}
+          #endif
+
+          public typealias Props = CardProps
+        }
+
+        extension CardView: AnyNativeUIKitView {
+        }
+        """
     )
   }
 

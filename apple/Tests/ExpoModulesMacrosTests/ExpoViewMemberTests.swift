@@ -675,6 +675,73 @@ struct ExpoViewMemberTests {
   }
 
   @Test
+  func `A deinit that isn't isolated is reported next to a @JS member that gets an attribute`() {
+    assertExpansion(
+      """
+      @ExpoView<PlayerProps>
+      final class PlayerView: ExpoNativeView {
+        @JS var position: Double {
+          positionStore.withLock { $0 }
+        }
+
+        deinit {}
+      }
+      """,
+      expandedSource: """
+        final class PlayerView: ExpoNativeView {
+          @JavaScriptActor var position: Double {
+            positionStore.withLock { $0 }
+          }
+
+          deinit {}
+
+          public typealias Props = PlayerProps
+
+          public nonisolated static var _hasJSMembers: Bool {
+            true
+          }
+
+          @JavaScriptActor
+          public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            let positionDescriptor = runtime.createObject()
+            positionDescriptor.setProperty("enumerable", value: true)
+            positionDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let value = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView { _self in
+                _self.position
+              }
+              try Double.encode(value, into: result, in: runtime)
+            }
+            prototype.defineProperty("position", descriptor: positionDescriptor)
+          }
+        }
+
+        extension PlayerView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "The deinit of an @ExpoView class must run on the main actor, like the deinit of ExpoNativeView. Change it to `isolated deinit`",
+          line: 7,
+          column: 3,
+          fixIts: [FixItSpec(message: "Mark the deinit 'isolated'")]
+        )
+      ],
+      applyFixIts: ["Mark the deinit 'isolated'"],
+      fixedSource: """
+        @ExpoView<PlayerProps>
+        final class PlayerView: ExpoNativeView {
+          @JS var position: Double {
+            positionStore.withLock { $0 }
+          }
+
+          isolated deinit {}
+        }
+        """
+    )
+  }
+
+  @Test
   func `A property of a view isolated to another global actor gets a fix-it that removes the attribute`() {
     assertExpansion(
       """

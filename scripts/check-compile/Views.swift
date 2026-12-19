@@ -22,7 +22,8 @@ final class NamedCardView: ExpoNativeView {}
 
 // A UIKit view with its own `isolated deinit`, so `@ExpoView` doesn't add one. A view without a `deinit`, such as
 // `CardView`, gets `isolated deinit {}`: with library evolution, the `.swiftinterface` declares an implicit `deinit` as
-// nonisolated, and the interface then fails to override the `isolated deinit` of `ExpoNativeView`.
+// nonisolated, which overrides the `isolated deinit` of `ExpoNativeView` with a different isolation, so the interface
+// fails to verify.
 @ExpoView<PublicProps>
 public final class ReleasingView: ExpoNativeView {
   public private(set) static var releasedCount = 0
@@ -30,6 +31,22 @@ public final class ReleasingView: ExpoNativeView {
   isolated deinit {
     Self.releasedCount += 1
   }
+}
+
+// A UIKit view with an `isolated deinit` in each `#if` configuration, so `@ExpoView` neither adds one nor warns.
+@ExpoView<PublicProps>
+public final class ConditionalDeinitView: ExpoNativeView {
+  #if DEBUG
+  isolated deinit {}
+  #else
+  isolated deinit {}
+  #endif
+}
+
+// A UIKit view with a `@MainActor deinit`, which `@ExpoView` accepts like an `isolated deinit`.
+@ExpoView<PublicProps>
+public final class MainActorDeinitView: ExpoNativeView {
+  @MainActor deinit {}
 }
 
 // A SwiftUI view. A parent view can call `hasAppContext()` outside of `body`, where only the stored

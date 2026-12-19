@@ -30,12 +30,14 @@ import SwiftSyntaxMacros
 ///
 /// `ExpoNativeView` declares `isolated deinit {}`, so that a view deinitializes on the main actor. A class without a
 /// `deinit` of its own gets an implicit one, which a `.swiftinterface` declares as a nonisolated `deinit`. That
-/// `deinit` doesn't override the isolated one, so with library evolution, the compiler fails to verify the interface
-/// of a module with a `public` view. So the macro adds `isolated deinit {}` to a class that declares no
-/// `deinit`, also in a `#if` clause. A class that declares a `deinit` gets no second one. That `deinit` must be
-/// `isolated deinit` or `@MainActor deinit`, and the macro reports another one with a Fix-It that makes it `isolated`
-/// (see `nonisolatedDeinitDiagnostics(in:)`). Core's declaration of the macro lists `named(deinit)` among the member
-/// names, as the compiler requires.
+/// `deinit` overrides the isolated one with a different isolation, so with library evolution, the compiler fails to
+/// verify the interface of a module with a `public` view. So the macro adds `isolated deinit {}` to a class that
+/// declares no `deinit`, also in a `#if` clause. A class that declares a `deinit` gets no second one, which would be a
+/// redeclaration. When a `public` or `open` class declares its `deinit` only in some `#if` configurations, the macro
+/// can't add one for the others, so it warns (see `conditionalDeinitDiagnostic(in:)`). A `deinit` must be
+/// `isolated deinit` or `@MainActor deinit`, and the macro reports one without `isolated` or `@MainActor`, with a
+/// Fix-It that makes it `isolated` (see `nonisolatedDeinitDiagnostics(in:)`). Core's declaration of the macro lists
+/// `named(deinit)` among the member names, as the compiler requires.
 ///
 /// The struct form is a SwiftUI view. Core keeps the props, the React children and the app context, and creates the
 /// struct again with them. The macro adds the props and the children as constants, the app context as a property, and
@@ -166,8 +168,15 @@ public struct ExpoViewMacro: MemberMacro, ExtensionMacro, MemberAttributeMacro {
       emitted.append("public nonisolated static let _jsName = \"\(raw: jsName)\"")
     }
     emitted.append(contentsOf: viewMembers(of: classDecl, viewAttribute: node, in: context))
-    if !hasDeinitializer(in: classDecl.memberBlock) {
+    switch deinitializerPresence(in: classDecl.memberBlock.members) {
+    case .none:
       emitted.append("isolated deinit {}")
+    case .conditional:
+      if let diagnostic = conditionalDeinitDiagnostic(in: classDecl) {
+        context.diagnose(diagnostic)
+      }
+    case .unconditional:
+      break
     }
     return emitted
   }
@@ -234,21 +243,85 @@ extension ExpoViewMacro {
 
 // MARK: - deinit
 
-/// Whether the class declares a `deinit`, also in a `#if` clause. The macro adds `isolated deinit {}` only to a class
-/// without one: a second `deinit` would be a redeclaration in the configurations that compile the clause.
-private func hasDeinitializer(in memberBlock: MemberBlockSyntax) -> Bool {
-  return flattenedMembers(memberBlock.members).contains { $0.decl.is(DeinitializerDeclSyntax.self) }
+/// Where a class declares a `deinit`: in no configuration, in some `#if` configurations only, or in every one.
+private enum DeinitializerPresence {
+  case none
+  case conditional
+  case unconditional
 }
 
-/// The errors for each `deinit` of the class, also in a `#if` clause, that doesn't run on the main actor. The `deinit`
+/// Where the members declare a `deinit`. A `#if` declares one in every configuration when it has an `#else` and each
+/// of its clauses declares one in every configuration. The macro adds `isolated deinit {}` only when there is none: a
+/// second `deinit` would be a redeclaration in the configurations that compile the first.
+private func deinitializerPresence(in members: MemberBlockItemListSyntax) -> DeinitializerPresence {
+  var presence = DeinitializerPresence.none
+  for member in members {
+    if member.decl.is(DeinitializerDeclSyntax.self) {
+      return .unconditional
+    }
+    guard let ifConfig = member.decl.as(IfConfigDeclSyntax.self) else {
+      continue
+    }
+    let clauses = ifConfig.clauses.map { clause -> DeinitializerPresence in
+      guard case .decls(let declarations) = clause.elements else {
+        return .none
+      }
+      return deinitializerPresence(in: declarations)
+    }
+    if ifConfig.clauses.contains(where: { $0.poundKeyword.tokenKind == .poundElse }),
+      clauses.allSatisfy({ $0 == .unconditional })
+    {
+      return .unconditional
+    }
+    if clauses.contains(where: { $0 != .none }) {
+      presence = .conditional
+    }
+  }
+  return presence
+}
+
+/// The warning for a `public` or `open` class that declares a `deinit` only in some `#if` configurations, attached to
+/// its first `deinit`, or `nil` for a class with another access level. In the other configurations, the class gets an
+/// implicit `deinit`, and with library evolution, its interface fails to verify. The macro can't add a `deinit` only to
+/// those configurations. Only a `public` or `open` class is in the interface, so a class with another access level,
+/// for example with a `deinit` that only debug builds have, gets no warning.
+private func conditionalDeinitDiagnostic(in classDecl: ClassDeclSyntax) -> Diagnostic? {
+  guard classDecl.modifiers.contains(where: { [.keyword(.public), .keyword(.open)].contains($0.name.tokenKind) }),
+    let deinitDecl = flattenedMembers(classDecl.memberBlock.members).lazy
+      .compactMap({ $0.decl.as(DeinitializerDeclSyntax.self) }).first
+  else {
+    return nil
+  }
+  return Diagnostic(
+    node: deinitDecl.deinitKeyword,
+    message: ExpoViewDiagnosticMessage(
+      "The deinit is only in some #if configurations. In the others, the view gets an implicit deinit that a library-evolution .swiftinterface declares as nonisolated, and the interface fails to verify. Declare `isolated deinit` outside the #if, and put the #if in its body",
+      id: "expoview-conditional-deinit",
+      severity: .warning
+    )
+  )
+}
+
+/// Whether the attribute is `@MainActor`, also qualified with its module, as in `@Swift.MainActor` or
+/// `@_Concurrency.MainActor`.
+private func isMainActorDeinitAttribute(_ element: AttributeListSyntax.Element) -> Bool {
+  guard let attribute = element.as(AttributeSyntax.self) else {
+    return false
+  }
+  let name = attribute.attributeName.trimmedDescription.filter { !$0.isWhitespace }
+  return ["MainActor", "Swift.MainActor", "_Concurrency.MainActor"].contains(name)
+}
+
+/// The errors for each `deinit` of the class, also in a `#if` clause, without `isolated` or `@MainActor`. The `deinit`
 /// of `ExpoNativeView` is isolated, so the `deinit` of a view must be `isolated deinit` or `@MainActor deinit`. The
-/// compiler reports any other `deinit` too, but only in a build and without a Fix-It, while `expand` reports this
-/// error and `fix` applies its Fix-It.
+/// compiler rejects such a `deinit` too, but only in a build and without a Fix-It, while `expand` reports this error and
+/// `fix` applies its Fix-It. A `deinit` with both `isolated` and `@MainActor` gets no error here, and the compiler
+/// rejects it.
 private func nonisolatedDeinitDiagnostics(in memberBlock: MemberBlockSyntax) -> [Diagnostic] {
   return flattenedMembers(memberBlock.members).compactMap { member in
     guard let deinitDecl = member.decl.as(DeinitializerDeclSyntax.self),
       !deinitDecl.modifiers.contains(where: { $0.name.tokenKind == .keyword(.isolated) }),
-      !deinitDecl.attributes.contains(where: isMainActorAttribute)
+      !deinitDecl.attributes.contains(where: isMainActorDeinitAttribute)
     else {
       return nil
     }
