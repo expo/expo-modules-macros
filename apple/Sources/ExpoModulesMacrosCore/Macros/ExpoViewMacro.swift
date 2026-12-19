@@ -25,18 +25,18 @@ import SwiftSyntaxMacros
 /// The expansion is a typealias, a deinitializer and a conformance:
 ///
 ///   public typealias Props = CardProps
-///   @MainActor deinit {}
+///   isolated deinit {}
 ///   extension CardView: AnyNativeUIKitView {}
 ///
 /// `ExpoNativeView` declares `isolated deinit {}`, so that a view deinitializes on the main actor. A class without a
 /// `deinit` of its own gets an implicit one, which a `.swiftinterface` declares as a nonisolated `deinit`. That
 /// `deinit` overrides the isolated one with a different isolation, so with library evolution, the compiler fails to
-/// verify the interface of a module with a `public` view. So the macro adds `@MainActor deinit {}` to a class that
-/// declares no `deinit`. A class that declares one only in some `#if` configurations gets the macro's `deinit` in a
-/// `#if` for the other configurations (see `deinitCondition(in:)`), because a second `deinit` would be a
-/// redeclaration. A `deinit` that the class declares must run on the main actor, and the macro reports one that
-/// doesn't, with a Fix-It (see `nonisolatedDeinitDiagnostics(in:)`). Core's declaration of the macro lists
-/// `named(deinit)` among the member names, as the compiler requires.
+/// verify the interface of a module with a `public` view. So the macro adds `isolated deinit {}` to a class that
+/// declares no `deinit` (see `emittedDeinitializers(for:)`). A class that declares one only in some `#if`
+/// configurations gets the macro's `deinit` in a `#if` for the other configurations (see `deinitCondition(in:)`),
+/// because a second `deinit` would be a redeclaration. A `deinit` that the class declares must run on the main actor,
+/// and the macro reports one that doesn't, with a Fix-It (see `nonisolatedDeinitDiagnostics(in:)`). Core's declaration
+/// of the macro lists `named(deinit)` among the member names, as the compiler requires.
 ///
 /// The struct form is a SwiftUI view. Core keeps the props, the React children and the app context, and creates the
 /// struct again with them. The macro adds the props and the children as constants, the app context as a property, and
@@ -233,17 +233,26 @@ extension ExpoViewMacro {
 
 // MARK: - deinit
 
-/// The `deinit` that the macro adds to a class without one, in the configurations without one. It's `@MainActor`, not
-/// `isolated`, because a `nonisolated` class can't have an `isolated deinit`. Both run on the main actor.
+/// The `deinit` that the macro adds to a class without one, in the configurations without one.
+///
+/// A `nonisolated` class gets none. It can't have an `isolated deinit`, and its `@MainActor deinit` needs the
+/// `swift_task_deinitOnExecutor` runtime function, which is in iOS 18.4, macOS 15.4 and tvOS 18.4 and newer, so the
+/// compiler rejects it for core's deployment targets. For a class isolated to the main actor, the compiler builds a
+/// back-deployed version of that function into the module, so its `isolated deinit` builds for those targets too. A
+/// `public` view in a `nonisolated` class still fails the interface verification with library evolution, as without
+/// the macro.
 private func emittedDeinitializers(for classDecl: ClassDeclSyntax) -> [DeclSyntax] {
+  if isNonisolatedClass(classDecl) {
+    return []
+  }
   switch deinitCondition(in: classDecl.memberBlock.members) {
   case .never:
-    return ["@MainActor deinit {}"]
+    return ["isolated deinit {}"]
   case .when(let condition):
     return [
       """
       #if \(raw: condition.negated.text)
-      @MainActor deinit {}
+      isolated deinit {}
       #endif
       """
     ]
@@ -431,6 +440,11 @@ private final class SingleLineConditionRewriter: SyntaxRewriter {
   }
 }
 
+/// Whether the class is `nonisolated`, and so not isolated to the main actor like `ExpoNativeView`.
+private func isNonisolatedClass(_ classDecl: ClassDeclSyntax) -> Bool {
+  return classDecl.modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
+}
+
 /// Whether the attribute is `@MainActor`, also qualified with its module, as in `@Swift.MainActor`,
 /// `@_Concurrency.MainActor` or the module selector `@_Concurrency::MainActor`.
 private func isMainActorDeinitAttribute(_ element: AttributeListSyntax.Element) -> Bool {
@@ -448,19 +462,21 @@ private func isMainActorDeinitAttribute(_ element: AttributeListSyntax.Element) 
 /// class that isn't `nonisolated`: only a class isolated to an actor can have an `isolated deinit`. The compiler rejects
 /// any other `deinit` too, but only in a build and without a Fix-It, while `expand` reports this error and `fix`
 /// applies its Fix-It. A `deinit` with both `isolated` and `@MainActor` gets no error here, and the compiler rejects it.
+/// In a `nonisolated` class, `@MainActor deinit` needs iOS 18.4, macOS 15.4 or tvOS 18.4 (see
+/// `emittedDeinitializers(for:)`), so the error also names the change that works for older deployment targets.
 private func nonisolatedDeinitDiagnostics(in classDecl: ClassDeclSyntax) -> [Diagnostic] {
-  let isNonisolatedClass = classDecl.modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
+  let isInNonisolatedClass = isNonisolatedClass(classDecl)
   return flattenedMembers(classDecl.memberBlock.members).compactMap { member in
     guard let deinitDecl = member.decl.as(DeinitializerDeclSyntax.self),
       !deinitDecl.attributes.contains(where: isMainActorDeinitAttribute),
-      isNonisolatedClass || !deinitDecl.modifiers.contains(where: { $0.name.tokenKind == .keyword(.isolated) })
+      isInNonisolatedClass || !deinitDecl.modifiers.contains(where: { $0.name.tokenKind == .keyword(.isolated) })
     else {
       return nil
     }
-    let fixIt = isNonisolatedClass ? mainActorDeinitFixIt(for: deinitDecl) : isolatingDeinitFixIt(for: deinitDecl)
+    let fixIt = isInNonisolatedClass ? mainActorDeinitFixIt(for: deinitDecl) : isolatingDeinitFixIt(for: deinitDecl)
     let change =
-      isNonisolatedClass
-      ? "Change it to `@MainActor deinit`, because a nonisolated class can't have an `isolated deinit`"
+      isInNonisolatedClass
+      ? "Change it to `@MainActor deinit`, because a nonisolated class can't have an `isolated deinit`. That needs iOS 18.4, macOS 15.4 or tvOS 18.4: for an older deployment target, remove `nonisolated` from the class and use `isolated deinit`"
       : "Change it to `isolated deinit`"
     return Diagnostic(
       node: deinitDecl.deinitKeyword,

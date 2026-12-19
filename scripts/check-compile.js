@@ -14,6 +14,9 @@
 // It also type-checks each file of `ERROR_FILES` once and expects an error on each line after an
 // `expect-error` comment.
 //
+// Each build targets `DEPLOYMENT_TARGET`, not the macOS that it runs on, so that generated code that needs a newer
+// system fails here too.
+//
 // It runs on macOS. The macOS workflow runs it with the debug tool that `swift test` builds, during
 // the release build.
 //
@@ -43,6 +46,13 @@ const fixturesDirectory = path.join(__dirname, 'check-compile');
 // `Props.PublicProps`, where `Props` is the typealias itself.
 const LIBRARY_MODULE = 'Fixtures';
 const plugin = `${path.resolve(binaryArgument)}#ExpoModulesMacros`;
+
+// The macOS version that every build targets. Core targets macOS 13.4, iOS 16.4 and tvOS 16.4, but the stand-in
+// `_Mutex` of `Core.swift` is the `Mutex` of the Synchronization framework, which needs macOS 15.0. That is still below
+// macOS 15.4, which has the runtime function of a `deinit` that is isolated to an actor (`swift_task_deinitOnExecutor`):
+// the compiler rejects an isolated `deinit` that would need that function, such as a `@MainActor deinit` in a
+// `nonisolated` class.
+const DEPLOYMENT_TARGET = `${process.arch === 'arm64' ? 'arm64' : 'x86_64'}-apple-macos15.0`;
 
 // The upcoming features that ExpoModulesJSI builds with, also used by apps that build with Xcode's
 // "Approachable Concurrency" setting.
@@ -84,7 +94,9 @@ function fixture(file) {
 
 // Runs `swiftc` with the given arguments and throws with its output when it fails.
 function swiftc(args) {
-  const result = childProcess.spawnSync('swiftc', ['-swift-version', '6', ...args], { encoding: 'utf8' });
+  const result = childProcess.spawnSync('swiftc', ['-swift-version', '6', '-target', DEPLOYMENT_TARGET, ...args], {
+    encoding: 'utf8',
+  });
   if (result.error) {
     throw result.error;
   }
@@ -213,6 +225,8 @@ function checkExpectedErrors(coreDirectory, name) {
     [
       '-swift-version',
       '6',
+      '-target',
+      DEPLOYMENT_TARGET,
       '-parse-as-library',
       '-typecheck',
       '-load-plugin-executable',
