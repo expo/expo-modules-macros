@@ -44,13 +44,19 @@ const expectedExportsPath = path.join(__dirname, 'check-scan-exports.json');
 // non-ASCII string, which the scanner must pass through stdout unchanged. `Types/LocalPlayable.swift`
 // has no macro, so the pre-filter skips it, but a shared object inherits through the class in it, so
 // the scanner must parse it too. `Square` is a `@JSClass` subclass of the `@JSClass` root `Shape`.
+// Some declarations have doc comments, also in the file with CRLF line endings.
 const EXPORTS_FIXTURE = {
   'PlayerModule.swift': {
     lineEnding: '\n',
     source: `import ExpoModulesCore
 
+/// Plays media.
+///
+/// The second paragraph.
 @ExpoModule("ScanCheckPlayer", classes: [Player.self, Shape.self])
 public final class PlayerModule {
+  /// Greets someone.
+  /// - Parameter name: Their name.
   @JS
   func greet(_ name: String, punctuation: String = "!") -> String {
     name + punctuation
@@ -85,6 +91,9 @@ public final class PlayerModule {
 
 @SharedObject
 public final class Player: SharedRef<Data> {
+  /**
+   * Creates a player.
+   */
   @JS
   init(url: String) {}
 
@@ -205,8 +214,12 @@ public struct FieldView: View {
   },
   'Types/Models.swift': {
     lineEnding: '\r\n',
-    source: `@Record
+    source: `/// How to load a source.
+/// Every field is optional.
+@Record
 struct LoadOptions {
+  /** The title, \`Zażółć gęślą jaźń\` when left out.
+      It can be empty. */
   var title: String = "Zażółć gęślą jaźń"
   var retries: Int = 3
   var headers: [String: String]?
@@ -214,6 +227,7 @@ struct LoadOptions {
 }
 
 enum Status: String, Enumerable {
+  /// Nothing plays.
   case idle
   case playing = "play"
   #if os(iOS) || os(visionOS)

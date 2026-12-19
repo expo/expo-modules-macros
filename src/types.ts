@@ -156,6 +156,20 @@ export interface ExportedAccess {
   accessLevel?: string;
 }
 
+/** The documentation comment of a declaration or member. */
+export interface ExportedDocumentation {
+  /**
+   * The Swift doc comment of the declaration (`///` lines or a `/**` block), read as the compiler
+   * reads it: the last group of doc comments before its attributes, without the comment markers, the
+   * `*` decoration of a block comment, the indentation that its lines share, and trailing whitespace.
+   * The lines are joined with `\n`, and the Markdown and callouts (`- Parameter x:`, `- Returns:`) are
+   * kept as written. A declaration that introduces several cases or bindings (`case a, b`) gives each
+   * of them its comment. Absent when there is none. Unlike the compiler, the scanner gives a `///`
+   * comment at the end of a line of code (`case idle /// Nothing plays.`) to no declaration.
+   */
+  docComment?: string;
+}
+
 /** One parameter of a `@JS` function or `@JS init`. */
 export interface ExportedParameter {
   /** The argument label, or `_` when unlabeled. */
@@ -182,7 +196,7 @@ export interface ExportedSymbol {
 }
 
 /** One `@JS func` on a module or shared object. */
-export interface ExportedFunction extends ExportedAccess, ExportedAvailability {
+export interface ExportedFunction extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   /**
    * The Swift declaration name. A function with `.withAsync("x")` has two entries with this name.
    */
@@ -211,7 +225,7 @@ export interface ExportedFunction extends ExportedAccess, ExportedAvailability {
 }
 
 /** One `@JS var` on a module or shared object. */
-export interface ExportedProperty extends ExportedAccess, ExportedAvailability {
+export interface ExportedProperty extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   name: string;
   /**
    * The JS name it binds under: the `@JS("x")` override, else `name`. Absent for a property bound
@@ -237,7 +251,7 @@ export interface ExportedProperty extends ExportedAccess, ExportedAvailability {
 }
 
 /** One `@Record` property: a data slot, not a JS accessor. */
-export interface ExportedRecordProperty extends ExportedAccess, ExportedAvailability {
+export interface ExportedRecordProperty extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   name: string;
   type: TypeNode;
   /** Optional-typed. */
@@ -249,7 +263,7 @@ export interface ExportedRecordProperty extends ExportedAccess, ExportedAvailabi
 }
 
 /** An `@ExpoModule` type and its `@JS` surface. */
-export interface ExportedModule extends ExportedAccess, ExportedAvailability {
+export interface ExportedModule extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   /** The Swift class name. A module is always declared at file scope. */
   name: string;
   /** The JS module name: `@ExpoModule("Foo")` override, else the class name. */
@@ -283,7 +297,7 @@ export interface ExportedClass {
 }
 
 /** One `@Event var`: a typed event JS listens for by name, rather than calls. */
-export interface ExportedEvent extends ExportedAccess, ExportedAvailability {
+export interface ExportedEvent extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   /** The Swift property name, e.g. `onStatusChange`. */
   name: string;
   /**
@@ -303,7 +317,7 @@ export interface ExportedEvent extends ExportedAccess, ExportedAvailability {
 }
 
 /** The `@JS init` of a `@SharedObject` or `@JSClass` class: the constructor JS calls with `new`. */
-export interface ExportedInitializer extends ExportedAccess, ExportedAvailability {
+export interface ExportedInitializer extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   parameters: ExportedParameter[];
 }
 
@@ -311,7 +325,7 @@ export interface ExportedInitializer extends ExportedAccess, ExportedAvailabilit
  * A `@SharedObject` or `@JSClass` type: a JS class with an optional constructor plus its `@JS`
  * members. Both macros give a class the same surface.
  */
-export interface ExportedJSClass extends ExportedAccess, ExportedAvailability {
+export interface ExportedJSClass extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   /** The Swift class name, qualified with the types it is nested in (`Outer.Player`). */
   name: string;
   /**
@@ -389,7 +403,7 @@ export interface ExportedSharedRef {
 }
 
 /** A `@Record` type and its properties. */
-export interface ExportedRecord extends ExportedAccess, ExportedAvailability {
+export interface ExportedRecord extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   /** The Swift type name, qualified with the types it is nested in (`Outer.Options`). */
   name: string;
   properties: ExportedRecordProperty[];
@@ -407,7 +421,7 @@ export interface ExportedRecord extends ExportedAccess, ExportedAvailability {
  *   value (`case a = 1; case b` makes `b` 2), and that carry is yours to apply.
  * - no raw type: always absent, since the enum has no raw values.
  */
-export interface ExportedEnumCase extends ExportedAvailability {
+export interface ExportedEnumCase extends ExportedAvailability, ExportedDocumentation {
   /** The case name as declared. */
   name: string;
   /** The raw value, decoded for a string and verbatim source text otherwise, or absent per the rule above. */
@@ -418,7 +432,7 @@ export interface ExportedEnumCase extends ExportedAvailability {
  * An `Enumerable` enum: a type crossing the boundary as its raw value rather than as an object.
  * Detected by conformance, not by a macro attribute, so it carries no `jsName`.
  */
-export interface ExportedEnum extends ExportedAccess, ExportedAvailability {
+export interface ExportedEnum extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   /** The Swift enum name, qualified with the types it is nested in (`Options.Encoding`). */
   name: string;
   /** The raw value type as written, absent for a bare `Enumerable` conformance with no raw type. */
@@ -431,7 +445,7 @@ export interface ExportedEnum extends ExportedAccess, ExportedAvailability {
  * One alternative a `@Union` may hold. Not a member in the sense a module or shared object has members
  * (functions, properties, events).
  */
-export interface ExportedUnionMember extends ExportedAvailability {
+export interface ExportedUnionMember extends ExportedAvailability, ExportedDocumentation {
   /** The Swift case name. Swift-side only: discrimination is structural, so it never reaches JS. */
   name: string;
   /** The associated value's type: what this alternative decodes from. */
@@ -445,7 +459,7 @@ export interface ExportedUnionMember extends ExportedAvailability {
  * succeeds, so where two shapes overlap (`Int` and `Double`, two compatible records) the earlier one
  * wins. Reordering them describes a different union than the one the module runs.
  */
-export interface ExportedUnion extends ExportedAccess, ExportedAvailability {
+export interface ExportedUnion extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   /** The Swift enum name, qualified with the types it is nested in (`Options.Value`). */
   name: string;
   members: ExportedUnionMember[];
@@ -457,7 +471,7 @@ export interface ExportedUnion extends ExportedAccess, ExportedAvailability {
  * `required`: native code resets a prop that React leaves out to its default, so JS can always omit
  * one.
  */
-export interface ExportedViewProp extends ExportedAccess, ExportedAvailability {
+export interface ExportedViewProp extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   name: string;
   type: TypeNode;
   /** Optional-typed: true exactly when `type` is an `optional` node. */
@@ -470,7 +484,7 @@ export interface ExportedViewProp extends ExportedAccess, ExportedAvailability {
  * One event of a `@ViewProps` struct: a function-typed stored property. Its name is the React prop
  * name as written, with no `on` prefix stripped, so it has no `jsName`.
  */
-export interface ExportedViewEvent extends ExportedAccess, ExportedAvailability {
+export interface ExportedViewEvent extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   /** The Swift property name, e.g. `onTap`. */
   name: string;
   /**
@@ -484,7 +498,7 @@ export interface ExportedViewEvent extends ExportedAccess, ExportedAvailability 
  * An `@ExpoView` class or SwiftUI `View` struct with the props and events of the `@ViewProps`
  * struct in its generic argument. It is reported on its own rather than under a module.
  */
-export interface ExportedView extends ExportedAccess, ExportedAvailability {
+export interface ExportedView extends ExportedAccess, ExportedAvailability, ExportedDocumentation {
   /** The Swift type name. Only a view declared at file scope is reported. */
   name: string;
   /** The name the view registers under: the `@ExpoView<CardProps>("Foo")` override, else the type name. */

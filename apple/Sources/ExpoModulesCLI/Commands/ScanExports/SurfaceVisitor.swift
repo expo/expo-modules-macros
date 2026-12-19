@@ -147,6 +147,7 @@ final class SurfaceVisitor: SyntaxVisitor {
           members: collectUnionMembers(node.memberBlock.members),
           accessLevel: spelledAccessLevel(of: node.modifiers),
           platforms: platforms,
+          docComment: docComment(of: node),
           file: file
         )
       )
@@ -159,6 +160,7 @@ final class SurfaceVisitor: SyntaxVisitor {
           cases: collectEnumCases(node.memberBlock.members, rawType: rawType),
           accessLevel: spelledAccessLevel(of: node.modifiers),
           platforms: platforms,
+          docComment: docComment(of: node),
           file: file
         )
       )
@@ -209,6 +211,7 @@ final class SurfaceVisitor: SyntaxVisitor {
           },
           accessLevel: accessLevel,
           platforms: platforms,
+          docComment: docComment(of: node),
           file: file
         )
       )
@@ -261,6 +264,7 @@ final class SurfaceVisitor: SyntaxVisitor {
         events: events,
         accessLevel: accessLevel,
         platforms: platforms,
+        docComment: docComment(of: node),
         file: file,
         declaredSuperclass: declaredSuperclass(of: node),
         ownNativeRefType: declaredNativeRefType(in: members)
@@ -280,6 +284,7 @@ final class SurfaceVisitor: SyntaxVisitor {
           properties: collectRecordProperties(members),
           accessLevel: accessLevel,
           platforms: platforms,
+          docComment: docComment(of: node),
           file: file
         )
       )
@@ -320,6 +325,7 @@ final class SurfaceVisitor: SyntaxVisitor {
           properties: node.is(ClassDeclSyntax.self) ? collectViewProperties(members) : [],
           accessLevel: accessLevel,
           platforms: platforms,
+          docComment: docComment(of: node),
           file: file
         )
       )
@@ -414,7 +420,8 @@ final class SurfaceVisitor: SyntaxVisitor {
           initializer = ExportedInitializer(
             parameters: parameters(of: initDecl.signature.parameterClause),
             accessLevel: spelledAccessLevel(of: initDecl.modifiers),
-            platforms: platforms
+            platforms: platforms,
+            docComment: docComment(of: initDecl)
           )
         }
         continue
@@ -569,7 +576,8 @@ final class SurfaceVisitor: SyntaxVisitor {
       payload: functionType.parameters.first.map { typeNode(from: $0.type) },
       dispatch: dispatch,
       accessLevel: spelledAccessLevel(of: varDecl.modifiers),
-      platforms: platforms
+      platforms: platforms,
+      docComment: docComment(of: varDecl)
     )
   }
 
@@ -588,6 +596,7 @@ final class SurfaceVisitor: SyntaxVisitor {
     let isAsync = isAlwaysAsync || effects?.asyncSpecifier != nil
     let exportedParameters = parameters(of: funcDecl.signature.parameterClause)
     let returns = isVoidType(returnType) ? nil : returnType.map { typeNode(from: $0) }
+    let documentation = docComment(of: funcDecl)
     let makeFunction = { (jsName: String?, symbol: ExportedSymbol?, isAsync: Bool) in
       ExportedFunction(
         name: funcDecl.name.identifierName,
@@ -599,7 +608,8 @@ final class SurfaceVisitor: SyntaxVisitor {
         isThrowing: isThrowingClause(effects?.throwsClause),
         isStatic: isTypeLevel(funcDecl.modifiers),
         accessLevel: spelledAccessLevel(of: funcDecl.modifiers),
-        platforms: platforms
+        platforms: platforms,
+        docComment: documentation
       )
     }
     let symbol = symbolArgument(of: attribute)
@@ -630,6 +640,7 @@ final class SurfaceVisitor: SyntaxVisitor {
     let isStatic = isTypeLevel(varDecl.modifiers)
     let symbol = symbolArgument(of: attribute)
     let override = stringArgument(of: attribute)
+    let documentation = docComment(of: varDecl)
     var result: [ExportedProperty] = []
 
     for binding in varDecl.bindings {
@@ -651,7 +662,8 @@ final class SurfaceVisitor: SyntaxVisitor {
           // Only a stored property has an initializer; a computed one has none to report.
           defaultValue: binding.initializer?.value.trimmedDescription,
           accessLevel: spelledAccessLevel(of: varDecl.modifiers),
-          platforms: platforms
+          platforms: platforms,
+          docComment: documentation
         )
       )
     }
@@ -736,7 +748,8 @@ final class SurfaceVisitor: SyntaxVisitor {
             isOptional: annotation.map { isOptionalType($0) } ?? false,
             defaultValue: binding.initializer?.value.trimmedDescription,
             accessLevel: spelledAccessLevel(of: varDecl.modifiers),
-            platforms: platforms
+            platforms: platforms,
+            docComment: docComment(of: varDecl)
           )
         )
       }
@@ -791,7 +804,8 @@ final class SurfaceVisitor: SyntaxVisitor {
               name: name,
               payload: parameters.count == 1 ? parameters.first.map { typeNode(from: $0.type) } : nil,
               accessLevel: spelledAccessLevel(of: varDecl.modifiers),
-              platforms: platforms
+              platforms: platforms,
+              docComment: docComment(of: varDecl)
             )
           )
           continue
@@ -806,7 +820,8 @@ final class SurfaceVisitor: SyntaxVisitor {
             type: type,
             defaultValue: binding.initializer?.value.trimmedDescription,
             accessLevel: spelledAccessLevel(of: varDecl.modifiers),
-            platforms: platforms
+            platforms: platforms,
+            docComment: docComment(of: varDecl)
           )
         )
       }
@@ -841,7 +856,8 @@ final class SurfaceVisitor: SyntaxVisitor {
           ExportedEnumCase(
             name: name,
             rawValue: writtenRawValue(of: element) ?? derivedStringRawValue(for: name, rawType: rawType),
-            platforms: platforms
+            platforms: platforms,
+            docComment: docComment(of: caseDecl)
           )
         )
       }
@@ -879,7 +895,8 @@ final class SurfaceVisitor: SyntaxVisitor {
           ExportedUnionMember(
             name: element.name.identifierName,
             type: typeNode(from: parameter.type),
-            platforms: platforms
+            platforms: platforms,
+            docComment: docComment(of: caseDecl)
           )
         )
       }

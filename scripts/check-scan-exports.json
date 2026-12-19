@@ -229,6 +229,7 @@
       {
         "cases": [
           {
+            "docComment": "Nothing plays.",
             "name": "idle",
             "platforms": [
               {
@@ -391,6 +392,7 @@
             "name": "Shape"
           }
         ],
+        "docComment": "Plays media.\n\nThe second paragraph.",
         "events": [
           {
             "dispatch": "scheduled",
@@ -462,6 +464,7 @@
         "functions": [
           {
             "async": false,
+            "docComment": "Greets someone.\n- Parameter name: Their name.",
             "jsName": "greet",
             "name": "greet",
             "parameters": [
@@ -692,6 +695,7 @@
     ],
     "records": [
       {
+        "docComment": "How to load a source.\nEvery field is optional.",
         "file": "Types/Models.swift",
         "name": "LoadOptions",
         "platforms": [
@@ -714,6 +718,7 @@
         "properties": [
           {
             "defaultValue": "\"Zażółć gęślą jaźń\"",
+            "docComment": "The title, `Zażółć gęślą jaźń` when left out.\nIt can be empty.",
             "name": "title",
             "optional": false,
             "platforms": [
@@ -950,6 +955,7 @@
           }
         ],
         "initializer": {
+          "docComment": "Creates a player.",
           "parameters": [
             {
               "label": "url",
