@@ -37,7 +37,7 @@ private let nonisolatedDeinitMessage =
   "The deinit of an @ExpoView class must run on the main actor, like the deinit of ExpoNativeView. Change it to `isolated deinit`"
 
 private let nonisolatedClassDeinitMessage =
-  "The deinit of an @ExpoView class must run on the main actor, like the deinit of ExpoNativeView. Change it to `@MainActor deinit`, because a nonisolated class can't have an `isolated deinit`. That needs iOS 18.4, macOS 15.4 or tvOS 18.4: for an older deployment target, remove `nonisolated` from the class and use `isolated deinit`"
+  "The deinit of an @ExpoView class must run on the main actor, like the deinit of ExpoNativeView. Remove `nonisolated` from the class and use `isolated deinit`, or use `@MainActor deinit`, which in a nonisolated class needs iOS 18.4, macOS 15.4 or tvOS 18.4"
 
 @Suite("@ExpoView macro")
 struct ExpoViewMacroTests {
@@ -477,6 +477,10 @@ struct ExpoViewMacroTests {
       nonisolated final class OtherView: ExpoNativeView {
         @MainActor deinit {}
       }
+
+      @ExpoView<CardProps>
+      nonisolated(unsafe) final class UnsafeView: ExpoNativeView {
+      }
       """,
       expandedSource: """
         public nonisolated final class CardView: ExpoNativeView {
@@ -488,15 +492,23 @@ struct ExpoViewMacroTests {
 
           public typealias Props = CardProps
         }
+        nonisolated(unsafe) final class UnsafeView: ExpoNativeView {
+
+          public typealias Props = CardProps
+        }
 
         extension CardView: AnyNativeUIKitView {
         }
 
         extension OtherView: AnyNativeUIKitView {
         }
+
+        extension UnsafeView: AnyNativeUIKitView {
+        }
         """
     )
   }
+
   @Test
   func `A deinit of a nonisolated class without @MainActor gets a fix-it that marks it @MainActor`() {
     assertExpansion(
@@ -810,10 +822,63 @@ struct ExpoViewMacroTests {
       final class CardView: ExpoNativeView {
         @JavaScriptActor deinit {}
       }
+
+      @ExpoView<CardProps>
+      final class BackgroundView: ExpoNativeView {
+        @objc @Background deinit {}
+      }
+
+      @ExpoView<CardProps>
+      nonisolated final class OtherView: ExpoNativeView {
+        @Workers.Background deinit {}
+      }
       """,
       expandedSource: """
         final class CardView: ExpoNativeView {
           @JavaScriptActor deinit {}
+
+          public typealias Props = CardProps
+        }
+        final class BackgroundView: ExpoNativeView {
+          @objc @Background deinit {}
+
+          public typealias Props = CardProps
+        }
+        nonisolated final class OtherView: ExpoNativeView {
+          @Workers.Background deinit {}
+
+          public typealias Props = CardProps
+        }
+
+        extension CardView: AnyNativeUIKitView {
+        }
+
+        extension BackgroundView: AnyNativeUIKitView {
+        }
+
+        extension OtherView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(message: nonisolatedDeinitMessage, line: 3, column: 20),
+        DiagnosticSpec(message: nonisolatedDeinitMessage, line: 8, column: 21),
+        DiagnosticSpec(message: nonisolatedClassDeinitMessage, line: 13, column: 23),
+      ]
+    )
+  }
+
+  @Test
+  func `A deinit with a lowercase attribute still gets the fix-it`() {
+    assertExpansion(
+      """
+      @ExpoView<CardProps>
+      final class CardView: ExpoNativeView {
+        @objc deinit {}
+      }
+      """,
+      expandedSource: """
+        final class CardView: ExpoNativeView {
+          @objc deinit {}
 
           public typealias Props = CardProps
         }
@@ -822,8 +887,20 @@ struct ExpoViewMacroTests {
         }
         """,
       diagnostics: [
-        DiagnosticSpec(message: nonisolatedDeinitMessage, line: 3, column: 20)
-      ]
+        DiagnosticSpec(
+          message: nonisolatedDeinitMessage,
+          line: 3,
+          column: 9,
+          fixIts: [FixItSpec(message: "Mark the deinit 'isolated'")]
+        )
+      ],
+      applyFixIts: ["Mark the deinit 'isolated'"],
+      fixedSource: """
+        @ExpoView<CardProps>
+        final class CardView: ExpoNativeView {
+          @objc isolated deinit {}
+        }
+        """
     )
   }
 
@@ -887,6 +964,7 @@ struct ExpoViewMacroTests {
         """
     )
   }
+
   @Test
   func `A nonisolated(unsafe) deinit gets a fix-it that replaces it with isolated`() {
     assertExpansion(
@@ -1025,6 +1103,7 @@ struct ExpoViewMacroTests {
         """
     )
   }
+
   @Test
   func `An empty #if clause gets a deinit for its configurations`() {
     assertExpansion(
@@ -1057,6 +1136,7 @@ struct ExpoViewMacroTests {
         """
     )
   }
+
   @Test
   func `A deinit missing from a nested #if clause gets one in a #if for that configuration`() {
     assertExpansion(
@@ -1095,6 +1175,7 @@ struct ExpoViewMacroTests {
         """
     )
   }
+
   @Test
   func `A class with a deinit in every #if configuration gets no second deinit`() {
     assertExpansion(

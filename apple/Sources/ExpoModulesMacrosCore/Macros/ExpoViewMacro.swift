@@ -457,13 +457,25 @@ private func isMainActorDeinitAttribute(_ element: AttributeListSyntax.Element) 
   ].contains(name)
 }
 
+/// Whether the attribute of a `deinit` can name a global actor, such as `@JavaScriptActor` or `@Background`: its name,
+/// without the module, starts with an uppercase letter, as the name of a type does. The other attributes that a `deinit`
+/// can have, such as `@objc`, `@available` and `@preconcurrency`, start with a lowercase letter.
+private func canBeGlobalActorAttribute(_ element: AttributeListSyntax.Element) -> Bool {
+  guard let attribute = element.as(AttributeSyntax.self) else {
+    return false
+  }
+  let name = attribute.attributeName.trimmedDescription.filter { !$0.isWhitespace }
+  let typeName = name.split(whereSeparator: { $0 == "." || $0 == ":" }).last ?? Substring(name)
+  return typeName.first?.isUppercase ?? false
+}
+
 /// The errors for each `deinit` of the class, also in a `#if` clause, that doesn't run on the main actor. The `deinit`
 /// of `ExpoNativeView` is isolated, so the `deinit` of a view must be `@MainActor deinit`, or `isolated deinit` in a
 /// class that isn't `nonisolated`: only a class isolated to an actor can have an `isolated deinit`. The compiler rejects
 /// any other `deinit` too, but only in a build and without a Fix-It, while `expand` reports this error and `fix`
 /// applies its Fix-It. A `deinit` with both `isolated` and `@MainActor` gets no error here, and the compiler rejects it.
 /// In a `nonisolated` class, `@MainActor deinit` needs iOS 18.4, macOS 15.4 or tvOS 18.4 (see
-/// `emittedDeinitializers(for:)`), so the error also names the change that works for older deployment targets.
+/// `emittedDeinitializers(for:)`), so the error first names the change that also works for older deployment targets.
 private func nonisolatedDeinitDiagnostics(in classDecl: ClassDeclSyntax) -> [Diagnostic] {
   let isInNonisolatedClass = isNonisolatedClass(classDecl)
   return flattenedMembers(classDecl.memberBlock.members).compactMap { member in
@@ -476,7 +488,7 @@ private func nonisolatedDeinitDiagnostics(in classDecl: ClassDeclSyntax) -> [Dia
     let fixIt = isInNonisolatedClass ? mainActorDeinitFixIt(for: deinitDecl) : isolatingDeinitFixIt(for: deinitDecl)
     let change =
       isInNonisolatedClass
-      ? "Change it to `@MainActor deinit`, because a nonisolated class can't have an `isolated deinit`. That needs iOS 18.4, macOS 15.4 or tvOS 18.4: for an older deployment target, remove `nonisolated` from the class and use `isolated deinit`"
+      ? "Remove `nonisolated` from the class and use `isolated deinit`, or use `@MainActor deinit`, which in a nonisolated class needs iOS 18.4, macOS 15.4 or tvOS 18.4"
       : "Change it to `isolated deinit`"
     return Diagnostic(
       node: deinitDecl.deinitKeyword,
@@ -493,7 +505,7 @@ private func nonisolatedDeinitDiagnostics(in classDecl: ClassDeclSyntax) -> [Dia
 /// when the `deinit` has an attribute that can be another global actor, because the compiler rejects a `deinit` with
 /// both.
 private func isolatingDeinitFixIt(for deinitDecl: DeinitializerDeclSyntax) -> FixIt? {
-  if deinitDecl.attributes.contains(where: hasGlobalActorShape) {
+  if deinitDecl.attributes.contains(where: canBeGlobalActorAttribute) {
     return nil
   }
   if let nonisolated = deinitDecl.modifiers.first(where: { $0.name.tokenKind == .keyword(.nonisolated) }) {
@@ -528,7 +540,7 @@ private func isolatingDeinitFixIt(for deinitDecl: DeinitializerDeclSyntax) -> Fi
 /// `nonisolated` modifier, or goes in front of `deinit`. `nil` when the `deinit` has an attribute that can be another
 /// global actor, because the compiler rejects a `deinit` with two global actors.
 private func mainActorDeinitFixIt(for deinitDecl: DeinitializerDeclSyntax) -> FixIt? {
-  if deinitDecl.attributes.contains(where: hasGlobalActorShape) {
+  if deinitDecl.attributes.contains(where: canBeGlobalActorAttribute) {
     return nil
   }
   let attribute: AttributeSyntax = "@MainActor"

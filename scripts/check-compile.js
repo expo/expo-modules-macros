@@ -47,12 +47,10 @@ const fixturesDirectory = path.join(__dirname, 'check-compile');
 const LIBRARY_MODULE = 'Fixtures';
 const plugin = `${path.resolve(binaryArgument)}#ExpoModulesMacros`;
 
-// The macOS version that every build targets. Core targets macOS 13.4, iOS 16.4 and tvOS 16.4, but the stand-in
-// `_Mutex` of `Core.swift` is the `Mutex` of the Synchronization framework, which needs macOS 15.0. That is still below
-// macOS 15.4, which has the runtime function of a `deinit` that is isolated to an actor (`swift_task_deinitOnExecutor`):
-// the compiler rejects an isolated `deinit` that would need that function, such as a `@MainActor deinit` in a
-// `nonisolated` class.
-const DEPLOYMENT_TARGET = `${process.arch === 'arm64' ? 'arm64' : 'x86_64'}-apple-macos15.0`;
+// The macOS version that every build targets: the lowest one of core, which also targets iOS 16.4 and tvOS 16.4. So the
+// compiler rejects generated code that needs a newer system, such as a `@MainActor deinit` in a `nonisolated` class,
+// which needs the runtime function `swift_task_deinitOnExecutor` of macOS 15.4.
+const DEPLOYMENT_TARGET = `${process.arch === 'arm64' ? 'arm64' : 'x86_64'}-apple-macos13.4`;
 
 // The upcoming features that ExpoModulesJSI builds with, also used by apps that build with Xcode's
 // "Approachable Concurrency" setting.

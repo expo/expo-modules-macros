@@ -4,7 +4,6 @@
 import Combine
 import Core
 import SwiftUI
-import Synchronization
 
 // A UIKit view. Its `didUpdateProps(_:)` names the diff through the props type, and it must still match the
 // `AnyNativeUIKitView` requirement, so core calls it in place of the default that does nothing.
