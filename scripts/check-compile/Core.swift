@@ -6,13 +6,13 @@
 // the views of `Views.swift` use. `AnyJavaScriptClass` has the hooks that core requires,
 // `SharedObject` keeps the hooks of `ios/Core/SharedObjects/SharedObject.swift`, `Record` keeps
 // `ios/Core/Records/Record.swift`, and `AnyModule` / `EventEmitter` / `EventDispatcher` keep the module and event
-// hooks. `_Mutex` is a typealias, as in `ios/Core/ExpoModulesMacros.swift`, of the `Mutex` of the
-// Synchronization framework in place of core's backport. `check-compile.js` builds this file as the `Core` module,
-// with library evolution.
+// hooks. `_Mutex` is a typealias, as in `ios/Core/ExpoModulesMacros.swift`, of `Mutex`, a copy of core's backport
+// (`ios/Core/Synchronization/Mutex.swift`) without its deprecations, so that the fixtures build for core's lowest macOS.
+// `check-compile.js` builds this file as the `Core` module, with library evolution.
 
 import Combine
+import Foundation
 import SwiftUI
-import Synchronization
 
 // MARK: - ExpoModulesJSI
 
@@ -2036,6 +2036,10 @@ open class ExpoNativeView {
   public init(appContext: AppContext? = nil) {
     self.appContext = appContext
   }
+
+  /// As in core, the view deinitializes on the main actor. `@ExpoView` adds `isolated deinit {}` to a view that
+  /// declares no `deinit`, unless the view is `nonisolated`.
+  isolated deinit {}
 }
 
 @MainActor
@@ -2070,6 +2074,33 @@ public enum MountedViews {
 
   /// The views that the synchronous properties find on the JavaScript thread. Core keeps them behind a lock.
   public nonisolated(unsafe) static var viewsForJavaScriptThread: [Int: AnyObject] = [:]
+}
+
+/// A copy of core's backport of `Mutex` from the Synchronization framework, which needs macOS 15.0.
+@frozen
+public struct Mutex<Value>: ~Copyable, @unchecked Sendable {
+  // An `os_unfair_lock` must not move in memory. The buffer object keeps it after the value, so the lock and the
+  // value take one allocation, as in `OSAllocatedUnfairLock`.
+  @usableFromInline
+  internal let buffer: ManagedBuffer<Value, os_unfair_lock>
+
+  @inlinable
+  public init(_ initialValue: Value) {
+    buffer = ManagedBuffer<Value, os_unfair_lock>.create(minimumCapacity: 1) { buffer in
+      buffer.withUnsafeMutablePointerToElements { $0.initialize(to: os_unfair_lock()) }
+      return initialValue
+    }
+  }
+
+  @inlinable
+  @discardableResult
+  public borrowing func withLock<T>(_ body: (inout Value) throws -> T) rethrows -> T {
+    return try buffer.withUnsafeMutablePointers { value, lock in
+      os_unfair_lock_lock(lock)
+      defer { os_unfair_lock_unlock(lock) }
+      return try body(&value.pointee)
+    }
+  }
 }
 
 /// The mutex of a `nonisolated` stored `@JS` property of a view, which `@_MutexStored` declares.
@@ -2187,7 +2218,8 @@ extension AnyNativeSwiftUIView where StateType: ViewState<Props> {
   named(init),
   named(_hasJSMembers),
   named(_decorateView),
-  named(_assertTypesConformance)
+  named(_assertTypesConformance),
+  named(deinit)
 )
 @attached(memberAttribute)
 @attached(extension, conformances: AnyNativeUIKitView, AnyNativeSwiftUIView)

@@ -110,6 +110,9 @@ struct ExpoViewMemberTests {
               }
             }
           }
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -151,6 +154,9 @@ struct ExpoViewMemberTests {
                 return .undefined()
               }
             }
+          }
+
+          isolated deinit {
           }
         }
 
@@ -203,6 +209,9 @@ struct ExpoViewMemberTests {
             }
             load(Source.self, returning: Status.self)
           }
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -225,6 +234,9 @@ struct ExpoViewMemberTests {
           func play() {}
 
           public typealias Props = PlayerProps
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -263,6 +275,9 @@ struct ExpoViewMemberTests {
           func capture() async -> JavaScriptObject {}
 
           public typealias Props = PlayerProps
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -365,6 +380,9 @@ struct ExpoViewMemberTests {
               }
             }
           }
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -444,6 +462,9 @@ struct ExpoViewMemberTests {
             }
             describe(JavaScriptValue.self)
           }
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -503,6 +524,9 @@ struct ExpoViewMemberTests {
               }
             }
           }
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -529,6 +553,9 @@ struct ExpoViewMemberTests {
           nonisolated func load(in runtime: borrowing JavaScriptRuntime) {}
 
           public typealias Props = PlayerProps
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -636,9 +663,79 @@ struct ExpoViewMemberTests {
             }
             prototype.defineProperty("kind", descriptor: kindDescriptor)
           }
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
+        }
+        """
+    )
+  }
+
+  @Test
+  func `A deinit that isn't isolated is reported next to a @JS member that gets an attribute`() {
+    assertExpansion(
+      """
+      @ExpoView<PlayerProps>
+      final class PlayerView: ExpoNativeView {
+        @JS var position: Double {
+          positionStore.withLock { $0 }
+        }
+
+        deinit {}
+      }
+      """,
+      expandedSource: """
+        final class PlayerView: ExpoNativeView {
+          @JavaScriptActor var position: Double {
+            positionStore.withLock { $0 }
+          }
+
+          deinit {}
+
+          public typealias Props = PlayerProps
+
+          public nonisolated static var _hasJSMembers: Bool {
+            true
+          }
+
+          @JavaScriptActor
+          public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            let positionDescriptor = runtime.createObject()
+            positionDescriptor.setProperty("enumerable", value: true)
+            positionDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let value = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView { _self in
+                _self.position
+              }
+              try Double.encode(value, into: result, in: runtime)
+            }
+            prototype.defineProperty("position", descriptor: positionDescriptor)
+          }
+        }
+
+        extension PlayerView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "The deinit of an @ExpoView class must run on the main actor, like the deinit of ExpoNativeView. Change it to `isolated deinit`",
+          line: 7,
+          column: 3,
+          fixIts: [FixItSpec(message: "Mark the deinit 'isolated'")]
+        )
+      ],
+      applyFixIts: ["Mark the deinit 'isolated'"],
+      fixedSource: """
+        @ExpoView<PlayerProps>
+        final class PlayerView: ExpoNativeView {
+          @JS var position: Double {
+            positionStore.withLock { $0 }
+          }
+
+          isolated deinit {}
         }
         """
     )
@@ -665,6 +762,9 @@ struct ExpoViewMemberTests {
           var label: String { "" }
 
           public typealias Props = PlayerProps
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -799,6 +899,9 @@ struct ExpoViewMemberTests {
             }
             prototype.defineProperty("volume", descriptor: volumeDescriptor)
           }
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -863,6 +966,9 @@ struct ExpoViewMemberTests {
               }
             }
             prototype.defineProperty("label", descriptor: labelDescriptor)
+          }
+
+          isolated deinit {
           }
         }
 
@@ -936,6 +1042,9 @@ struct ExpoViewMemberTests {
             }
             prototype.defineProperty("level", descriptor: levelDescriptor)
           }
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -1008,6 +1117,9 @@ struct ExpoViewMemberTests {
                 return .undefined()
               }
             }
+          }
+
+          isolated deinit {
           }
         }
 
@@ -1100,6 +1212,9 @@ struct ExpoViewMemberTests {
             }
             prototype.defineProperty("position", descriptor: positionDescriptor)
           }
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -1186,6 +1301,9 @@ struct ExpoViewMemberTests {
           }
           prototype.defineProperty("count", descriptor: countDescriptor)
         }
+
+        isolated deinit {
+        }
       }
 
       extension PlayerView: AnyNativeUIKitView {
@@ -1253,6 +1371,9 @@ struct ExpoViewMemberTests {
           nonisolated weak var delegate: PlayerDelegate?
 
           public typealias Props = PlayerProps
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -1305,6 +1426,9 @@ struct ExpoViewMemberTests {
           static var count: Int { 0 }
 
           public typealias Props = PlayerProps
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -1366,6 +1490,9 @@ struct ExpoViewMemberTests {
           }
 
           public typealias Props = PlayerProps
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -1396,6 +1523,9 @@ struct ExpoViewMemberTests {
           init(name: String) {}
 
           public typealias Props = PlayerProps
+
+          isolated deinit {
+          }
         }
 
         extension PlayerView: AnyNativeUIKitView {
@@ -1445,6 +1575,9 @@ struct ExpoViewMemberTests {
                 return .undefined()
               }
             }
+          }
+
+          isolated deinit {
           }
         }
 

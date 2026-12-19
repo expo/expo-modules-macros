@@ -237,6 +237,12 @@ func checkViews() -> [String] {
   expect(jsName(of: CardView.self), "CardView", "CardView name")
   expect(jsName(of: NamedCardView.self), "FancyCard", "NamedCardView name")
 
+  // The view is released on the main actor, so its `isolated deinit` runs before the release returns.
+  var releasing: ReleasingView? = ReleasingView()
+  expect(releasing != nil, true, "ReleasingView created")
+  releasing = nil
+  expect(ReleasingView.releasedCount, 1, "ReleasingView deinit")
+
   let preview = SliderView(props: PublicProps(), children: ExpoSwiftUI.Children())
   expect(preview.appContext == nil, true, "SliderView.appContext in a preview")
   expect(preview.hasAppContext(), false, "SliderView.hasAppContext() in a preview")

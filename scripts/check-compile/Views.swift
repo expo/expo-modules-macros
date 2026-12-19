@@ -4,7 +4,6 @@
 import Combine
 import Core
 import SwiftUI
-import Synchronization
 
 // A UIKit view. Its `didUpdateProps(_:)` names the diff through the props type, and it must still match the
 // `AnyNativeUIKitView` requirement, so core calls it in place of the default that does nothing.
@@ -19,6 +18,59 @@ public final class CardView: ExpoNativeView {
 
 @ExpoView<PublicProps>("FancyCard")
 final class NamedCardView: ExpoNativeView {}
+
+// A UIKit view with its own `isolated deinit`, so `@ExpoView` doesn't add one. A view without a `deinit`, such as
+// `CardView`, gets `isolated deinit {}`: with library evolution, the `.swiftinterface` declares an implicit `deinit` as
+// nonisolated, which overrides the `isolated deinit` of `ExpoNativeView` with a different isolation, so the interface
+// fails to verify.
+@ExpoView<PublicProps>
+public final class ReleasingView: ExpoNativeView {
+  public private(set) static var releasedCount = 0
+
+  isolated deinit {
+    Self.releasedCount += 1
+  }
+}
+
+// A UIKit view with an `isolated deinit` in each `#if` configuration, so `@ExpoView` neither adds one nor warns.
+@ExpoView<PublicProps>
+public final class ConditionalDeinitView: ExpoNativeView {
+  #if DEBUG
+  isolated deinit {}
+  #else
+  isolated deinit {}
+  #endif
+}
+
+// A UIKit view with a `@MainActor deinit`, which `@ExpoView` accepts like an `isolated deinit`.
+@ExpoView<PublicProps>
+public final class MainActorDeinitView: ExpoNativeView {
+  @MainActor deinit {}
+}
+
+// A UIKit view with its `deinit` only in debug builds. `check-compile.js` doesn't define `DEBUG`, so the interface
+// verifies only with the `deinit` that `@ExpoView` adds in a `#if` for the other builds.
+@ExpoView<PublicProps>
+public final class DebugDeinitView: ExpoNativeView {
+  #if DEBUG
+  isolated deinit {}
+  #endif
+}
+
+// A UIKit view with its `deinit` only on macOS, where `check-compile.js` runs, so the `deinit` that `@ExpoView` adds
+// for other platforms isn't compiled, and the two don't collide.
+@ExpoView<PublicProps>
+public final class MacDeinitView: ExpoNativeView {
+  #if os(macOS)
+  isolated deinit {}
+  #endif
+}
+
+// A `nonisolated` UIKit view. It can't have an `isolated deinit`, and its `@MainActor deinit` needs macOS 15.4, above
+// the deployment target of `check-compile.js`, so `@ExpoView` adds no `deinit`. It isn't `public`: with library
+// evolution, the `.swiftinterface` would declare its implicit `deinit` as nonisolated, which fails to verify.
+@ExpoView<PublicProps>
+nonisolated final class NonisolatedCardView: ExpoNativeView {}
 
 // A SwiftUI view. A parent view can call `hasAppContext()` outside of `body`, where only the stored
 // `appContext` has the app context.

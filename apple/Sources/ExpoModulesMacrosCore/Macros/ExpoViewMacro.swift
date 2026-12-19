@@ -22,10 +22,21 @@ import SwiftSyntaxMacros
 /// compile error at the author's own line ("requires that 'X' conform to 'AnyViewProps'")
 /// rather than a macro diagnostic. This macro therefore validates nothing about the props type.
 ///
-/// The expansion is a typealias and a conformance:
+/// The expansion is a typealias, a deinitializer and a conformance:
 ///
 ///   public typealias Props = CardProps
+///   isolated deinit {}
 ///   extension CardView: AnyNativeUIKitView {}
+///
+/// `ExpoNativeView` declares `isolated deinit {}`, so that a view deinitializes on the main actor. A class without a
+/// `deinit` of its own gets an implicit one, which a `.swiftinterface` declares as a nonisolated `deinit`. That
+/// `deinit` overrides the isolated one with a different isolation, so with library evolution, the compiler fails to
+/// verify the interface of a module with a `public` view. So the macro adds `isolated deinit {}` to a class that
+/// declares no `deinit` (see `emittedDeinitializers(for:)`). A class that declares one only in some `#if`
+/// configurations gets the macro's `deinit` in a `#if` for the other configurations (see `deinitCondition(in:)`),
+/// because a second `deinit` would be a redeclaration. A `deinit` that the class declares must run on the main actor,
+/// and the macro reports one that doesn't, with a Fix-It (see `nonisolatedDeinitDiagnostics(in:)`). Core's declaration
+/// of the macro lists `named(deinit)` among the member names, as the compiler requires.
 ///
 /// The struct form is a SwiftUI view. Core keeps the props, the React children and the app context, and creates the
 /// struct again with them. The macro adds the props and the children as constants, the app context as a property, and
@@ -140,6 +151,9 @@ public struct ExpoViewMacro: MemberMacro, ExtensionMacro, MemberAttributeMacro {
     if let diagnostic = didUpdatePropsDiagnostic(in: classDecl.memberBlock, propsType: propsType) {
       context.diagnose(diagnostic)
     }
+    for diagnostic in nonisolatedDeinitDiagnostics(in: classDecl) {
+      context.diagnose(diagnostic)
+    }
 
     var emitted: [DeclSyntax] = [
       """
@@ -153,6 +167,7 @@ public struct ExpoViewMacro: MemberMacro, ExtensionMacro, MemberAttributeMacro {
       emitted.append("public nonisolated static let _jsName = \"\(raw: jsName)\"")
     }
     emitted.append(contentsOf: viewMembers(of: classDecl, viewAttribute: node, in: context))
+    emitted.append(contentsOf: emittedDeinitializers(for: classDecl))
     return emitted
   }
 
@@ -214,6 +229,347 @@ extension ExpoViewMacro {
     }
     return [attribute]
   }
+}
+
+// MARK: - deinit
+
+/// The `deinit` that the macro adds to a class without one, in the configurations without one.
+///
+/// A `nonisolated` class gets none. It can't have an `isolated deinit`, and its `@MainActor deinit` needs the
+/// `swift_task_deinitOnExecutor` runtime function, which is in iOS 18.4, macOS 15.4 and tvOS 18.4 and newer, so the
+/// compiler rejects it for core's deployment targets. For a class isolated to the main actor, the compiler builds a
+/// back-deployed version of that function into the module, so its `isolated deinit` builds for those targets too. A
+/// `public` view in a `nonisolated` class still fails the interface verification with library evolution, as without
+/// the macro.
+private func emittedDeinitializers(for classDecl: ClassDeclSyntax) -> [DeclSyntax] {
+  if isNonisolatedClass(classDecl) {
+    return []
+  }
+  switch deinitCondition(in: classDecl.memberBlock.members) {
+  case .never:
+    return ["isolated deinit {}"]
+  case .when(let condition):
+    return [
+      """
+      #if \(raw: condition.negated.text)
+      isolated deinit {}
+      #endif
+      """
+    ]
+  case .always:
+    return []
+  }
+}
+
+/// The build configurations in which members declare a `deinit`.
+private enum DeinitCondition {
+  case never
+  case always
+  case when(BuildCondition)
+
+  /// The configurations in which `condition` holds and the members declare a `deinit`.
+  func guarded(by condition: BuildCondition) -> DeinitCondition {
+    switch self {
+    case .never:
+      return .never
+    case .always:
+      return .when(condition)
+    case .when(let own):
+      return .when(condition.and(own))
+    }
+  }
+
+  /// The configurations in which either declares a `deinit`.
+  func or(_ other: DeinitCondition) -> DeinitCondition {
+    switch (self, other) {
+    case (.always, _), (_, .always):
+      return .always
+    case (.never, _):
+      return other
+    case (_, .never):
+      return self
+    case (.when(let first), .when(let second)):
+      return .when(first.or(second))
+    }
+  }
+}
+
+/// The configurations in which the members declare a `deinit`, at the top level or in a `#if` clause. The macro adds
+/// its `deinit` only in the others: a second `deinit` would be a redeclaration.
+private func deinitCondition(in members: MemberBlockItemListSyntax) -> DeinitCondition {
+  var condition = DeinitCondition.never
+  for member in members {
+    if member.decl.is(DeinitializerDeclSyntax.self) {
+      return .always
+    }
+    if let ifConfig = member.decl.as(IfConfigDeclSyntax.self) {
+      condition = condition.or(deinitCondition(in: ifConfig))
+    }
+  }
+  return condition
+}
+
+/// The configurations in which a clause of the `#if` declares a `deinit`. A clause applies when its own condition holds
+/// and the conditions of the clauses before it don't. A `#if` with an `#else` and a `deinit` in every clause declares
+/// one in every configuration.
+private func deinitCondition(in ifConfig: IfConfigDeclSyntax) -> DeinitCondition {
+  var condition = DeinitCondition.never
+  var inEveryClause = ifConfig.clauses.contains { $0.poundKeyword.tokenKind == .poundElse }
+  // The conditions of the clauses before, which a later clause applies only without. A clause with a `deinit` in every
+  // configuration of its own isn't among them: the result already has its condition, so `a || (!a && b)` is `a || b`.
+  var excluded: [BuildCondition] = []
+  for clause in ifConfig.clauses {
+    let own = clause.condition.map(BuildCondition.init)
+    var clauseCondition = DeinitCondition.never
+    if case .decls(let declarations) = clause.elements {
+      clauseCondition = deinitCondition(in: declarations)
+    }
+    let isAlways: Bool
+    if case .always = clauseCondition {
+      isAlways = true
+    } else {
+      isAlways = false
+      inEveryClause = false
+    }
+    let guards = excluded.map(\.negated) + (own.map { [$0] } ?? [])
+    if let first = guards.first {
+      clauseCondition = clauseCondition.guarded(by: guards.dropFirst().reduce(first) { $0.and($1) })
+    }
+    condition = condition.or(clauseCondition)
+    if let own, !isAlways {
+      excluded.append(own)
+    }
+  }
+  return inEveryClause ? .always : condition
+}
+
+/// The condition of a `#if` clause as source text, with the kind of its outermost operator, so that combining conditions
+/// adds parentheses only where they're needed or help reading.
+private struct BuildCondition {
+  enum Kind {
+    /// A flag, a call such as `os(iOS)`, a negation or a condition in parentheses.
+    case operand
+    case conjunction
+    case disjunction
+    /// Any other expression, which goes in parentheses wherever it's combined.
+    case other
+  }
+
+  let text: String
+  let kind: Kind
+  /// The operand that this condition negates, so that negating it again gives the operand.
+  private let negatedOperand: (text: String, kind: Kind)?
+
+  init(text: String, kind: Kind) {
+    self.init(text: text, kind: kind, negatedOperand: nil)
+  }
+
+  private init(text: String, kind: Kind, negatedOperand: (text: String, kind: Kind)?) {
+    self.text = text
+    self.kind = kind
+    self.negatedOperand = negatedOperand
+  }
+
+  /// The condition of a `#if` or `#elseif` clause, on one line and without comments.
+  init(_ expression: ExprSyntax) {
+    self.init(
+      text: SingleLineConditionRewriter(viewMode: .sourceAccurate).rewrite(expression).trimmedDescription,
+      kind: Self.kind(of: expression)
+    )
+  }
+
+  var negated: BuildCondition {
+    if let negatedOperand {
+      return BuildCondition(text: negatedOperand.text, kind: negatedOperand.kind)
+    }
+    // `!!` would be another operator, so a negation that the user wrote is negated in parentheses.
+    let operand = kind == .operand && !text.hasPrefix("!") ? text : "(\(text))"
+    return BuildCondition(text: "!\(operand)", kind: .operand, negatedOperand: (text, kind))
+  }
+
+  func and(_ other: BuildCondition) -> BuildCondition {
+    return BuildCondition(
+      text: "\(parenthesized(unless: .conjunction)) && \(other.parenthesized(unless: .conjunction))",
+      kind: .conjunction
+    )
+  }
+
+  func or(_ other: BuildCondition) -> BuildCondition {
+    return BuildCondition(
+      text: "\(parenthesized(unless: .disjunction)) || \(other.parenthesized(unless: .disjunction))",
+      kind: .disjunction
+    )
+  }
+
+  /// The text, in parentheses unless it's an operand or has the given kind.
+  private func parenthesized(unless kind: Kind) -> String {
+    return self.kind == .operand || self.kind == kind ? text : "(\(text))"
+  }
+
+  private static func kind(of expression: ExprSyntax) -> Kind {
+    if expression.is(DeclReferenceExprSyntax.self) || expression.is(FunctionCallExprSyntax.self)
+      || expression.is(BooleanLiteralExprSyntax.self) || expression.is(TupleExprSyntax.self)
+      || expression.is(PrefixOperatorExprSyntax.self)
+    {
+      return .operand
+    }
+    let operators: [String]
+    if let sequence = expression.as(SequenceExprSyntax.self) {
+      operators = sequence.elements.compactMap { $0.as(BinaryOperatorExprSyntax.self)?.operator.text }
+    } else if let infix = expression.as(InfixOperatorExprSyntax.self),
+      let binaryOperator = infix.operator.as(BinaryOperatorExprSyntax.self)
+    {
+      operators = [binaryOperator.operator.text]
+    } else {
+      return .other
+    }
+    if operators.contains("||") {
+      return .disjunction
+    }
+    return !operators.isEmpty && operators.allSatisfy { $0 == "&&" } ? .conjunction : .other
+  }
+}
+
+/// Puts a `#if` condition on one line: each trivia, such as a line break or a comment, becomes one space.
+private final class SingleLineConditionRewriter: SyntaxRewriter {
+  override func visit(_ token: TokenSyntax) -> TokenSyntax {
+    return
+      token
+      .with(\.leadingTrivia, token.leadingTrivia.isEmpty ? [] : .space)
+      .with(\.trailingTrivia, token.trailingTrivia.isEmpty ? [] : .space)
+  }
+}
+
+/// Whether the class is `nonisolated`, and so not isolated to the main actor like `ExpoNativeView`.
+private func isNonisolatedClass(_ classDecl: ClassDeclSyntax) -> Bool {
+  return classDecl.modifiers.contains { $0.name.tokenKind == .keyword(.nonisolated) }
+}
+
+/// Whether the attribute is `@MainActor`, also qualified with its module, as in `@Swift.MainActor`,
+/// `@_Concurrency.MainActor` or the module selector `@_Concurrency::MainActor`.
+private func isMainActorDeinitAttribute(_ element: AttributeListSyntax.Element) -> Bool {
+  guard let attribute = element.as(AttributeSyntax.self) else {
+    return false
+  }
+  let name = attribute.attributeName.trimmedDescription.filter { !$0.isWhitespace }
+  return [
+    "MainActor", "Swift.MainActor", "_Concurrency.MainActor", "Swift::MainActor", "_Concurrency::MainActor",
+  ].contains(name)
+}
+
+/// Whether the attribute of a `deinit` can name a global actor, such as `@JavaScriptActor` or `@Background`: its name,
+/// without the module, starts with an uppercase letter, as the name of a type does. The other attributes that a `deinit`
+/// can have, such as `@objc`, `@available` and `@preconcurrency`, start with a lowercase letter.
+private func canBeGlobalActorAttribute(_ element: AttributeListSyntax.Element) -> Bool {
+  guard let attribute = element.as(AttributeSyntax.self) else {
+    return false
+  }
+  let name = attribute.attributeName.trimmedDescription.filter { !$0.isWhitespace }
+  let typeName = name.split(whereSeparator: { $0 == "." || $0 == ":" }).last ?? Substring(name)
+  return typeName.first?.isUppercase ?? false
+}
+
+/// The errors for each `deinit` of the class, also in a `#if` clause, that doesn't run on the main actor. The `deinit`
+/// of `ExpoNativeView` is isolated, so the `deinit` of a view must be `@MainActor deinit`, or `isolated deinit` in a
+/// class that isn't `nonisolated`: only a class isolated to an actor can have an `isolated deinit`. The compiler rejects
+/// any other `deinit` too, but only in a build and without a Fix-It, while `expand` reports this error and `fix`
+/// applies its Fix-It. A `deinit` with both `isolated` and `@MainActor` gets no error here, and the compiler rejects it.
+/// In a `nonisolated` class, `@MainActor deinit` needs iOS 18.4, macOS 15.4 or tvOS 18.4 (see
+/// `emittedDeinitializers(for:)`), so the error first names the change that also works for older deployment targets.
+private func nonisolatedDeinitDiagnostics(in classDecl: ClassDeclSyntax) -> [Diagnostic] {
+  let isInNonisolatedClass = isNonisolatedClass(classDecl)
+  return flattenedMembers(classDecl.memberBlock.members).compactMap { member in
+    guard let deinitDecl = member.decl.as(DeinitializerDeclSyntax.self),
+      !deinitDecl.attributes.contains(where: isMainActorDeinitAttribute),
+      isInNonisolatedClass || !deinitDecl.modifiers.contains(where: { $0.name.tokenKind == .keyword(.isolated) })
+    else {
+      return nil
+    }
+    let fixIt = isInNonisolatedClass ? mainActorDeinitFixIt(for: deinitDecl) : isolatingDeinitFixIt(for: deinitDecl)
+    let change =
+      isInNonisolatedClass
+      ? "Remove `nonisolated` from the class and use `isolated deinit`, or use `@MainActor deinit`, which in a nonisolated class needs iOS 18.4, macOS 15.4 or tvOS 18.4"
+      : "Change it to `isolated deinit`"
+    return Diagnostic(
+      node: deinitDecl.deinitKeyword,
+      message: ExpoViewDiagnosticMessage(
+        "The deinit of an @ExpoView class must run on the main actor, like the deinit of ExpoNativeView. \(change)",
+        id: "expoview-nonisolated-deinit"
+      ),
+      fixIts: fixIt.map { [$0] } ?? []
+    )
+  }
+}
+
+/// The Fix-It that makes the `deinit` isolated: it replaces `nonisolated` with `isolated`, or adds `isolated`. `nil`
+/// when the `deinit` has an attribute that can be another global actor, because the compiler rejects a `deinit` with
+/// both.
+private func isolatingDeinitFixIt(for deinitDecl: DeinitializerDeclSyntax) -> FixIt? {
+  if deinitDecl.attributes.contains(where: canBeGlobalActorAttribute) {
+    return nil
+  }
+  if let nonisolated = deinitDecl.modifiers.first(where: { $0.name.tokenKind == .keyword(.nonisolated) }) {
+    let isolated = DeclModifierSyntax(
+      name: .keyword(.isolated, leadingTrivia: nonisolated.leadingTrivia, trailingTrivia: nonisolated.trailingTrivia)
+    )
+    return FixIt(
+      message: ExpoViewFixItMessage(
+        "Replace '\(nonisolated.trimmedDescription)' with 'isolated'",
+        id: "expoview-isolate-deinit"
+      ),
+      changes: [.replace(oldNode: Syntax(nonisolated), newNode: Syntax(isolated))]
+    )
+  }
+  // The modifier takes the trivia before `deinit`, such as the line break and the indentation, so that it goes in
+  // front of the keyword.
+  let keyword = deinitDecl.deinitKeyword
+  let isolated = DeclModifierSyntax(
+    name: .keyword(.isolated, leadingTrivia: keyword.leadingTrivia, trailingTrivia: .space)
+  )
+  let newDecl =
+    deinitDecl
+    .with(\.modifiers, DeclModifierListSyntax(Array(deinitDecl.modifiers) + [isolated]))
+    .with(\.deinitKeyword, keyword.with(\.leadingTrivia, []))
+  return FixIt(
+    message: ExpoViewFixItMessage("Mark the deinit 'isolated'", id: "expoview-isolate-deinit"),
+    changes: [.replace(oldNode: Syntax(deinitDecl), newNode: Syntax(newDecl))]
+  )
+}
+
+/// The Fix-It that marks the `deinit` of a `nonisolated` class `@MainActor`: the attribute replaces an `isolated` or
+/// `nonisolated` modifier, or goes in front of `deinit`. `nil` when the `deinit` has an attribute that can be another
+/// global actor, because the compiler rejects a `deinit` with two global actors.
+private func mainActorDeinitFixIt(for deinitDecl: DeinitializerDeclSyntax) -> FixIt? {
+  if deinitDecl.attributes.contains(where: canBeGlobalActorAttribute) {
+    return nil
+  }
+  let attribute: AttributeSyntax = "@MainActor"
+  var newDecl = deinitDecl
+  let message: String
+  if let isolation = deinitDecl.modifiers.first(where: {
+    [.keyword(.isolated), .keyword(.nonisolated)].contains($0.name.tokenKind)
+  }) {
+    // The attribute takes the place and the trivia of the modifier.
+    newDecl.modifiers = deinitDecl.modifiers.filter { $0.id != isolation.id }
+    newDecl.attributes.append(
+      .attribute(
+        attribute.with(\.leadingTrivia, isolation.leadingTrivia).with(\.trailingTrivia, isolation.trailingTrivia)
+      )
+    )
+    message = "Replace '\(isolation.trimmedDescription)' with '@MainActor'"
+  } else {
+    // The attribute takes the trivia before `deinit`, as the modifier of `isolatingDeinitFixIt(for:)` does.
+    let keyword = deinitDecl.deinitKeyword
+    newDecl.deinitKeyword = keyword.with(\.leadingTrivia, [])
+    newDecl.attributes.append(
+      .attribute(attribute.with(\.leadingTrivia, keyword.leadingTrivia).with(\.trailingTrivia, .space))
+    )
+    message = "Mark the deinit '@MainActor'"
+  }
+  return FixIt(
+    message: ExpoViewFixItMessage(message, id: "expoview-main-actor-deinit"),
+    changes: [.replace(oldNode: Syntax(deinitDecl), newNode: Syntax(newDecl))]
+  )
 }
 
 // MARK: - didUpdateProps
