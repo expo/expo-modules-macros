@@ -881,7 +881,8 @@ func checkWorkletOptions() -> [String] {
   expect(NamedWorkletModule._classTypes.count, 1, "NamedWorkletModule._classTypes")
 
   expect(WorkletObject._isAvailableInWorklets, true, "WorkletObject._isAvailableInWorklets")
-  expect(WorkletLeaf._isAvailableInWorklets, true, "WorkletLeaf._isAvailableInWorklets")
+  expect(WorkletLeaf._isAvailableInWorklets, false, "WorkletLeaf._isAvailableInWorklets")
+  expect(PlainWorkletLeaf._isAvailableInWorklets, true, "PlainWorkletLeaf._isAvailableInWorklets")
   expect(NamedWorkletObject._isAvailableInWorklets, true, "NamedWorkletObject._isAvailableInWorklets")
   expect(NamedWorkletObject._jsName, "NamedWorkletObject", "NamedWorkletObject._jsName")
   expect(ChainRoot._isAvailableInWorklets, false, "ChainRoot._isAvailableInWorklets")

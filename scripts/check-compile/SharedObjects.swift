@@ -227,8 +227,9 @@ public final class ScriptObject: SharedObject {
   }
 }
 
-// Classes with the `.availableInWorklets` option, whose members core binds in worklet runtimes too. A subclass
-// inherits the value.
+// Classes with the `.availableInWorklets` option, whose members core binds in worklet runtimes too. A subclass with
+// the macro opts in its own members, so it isn't available without the option. A subclass without the macro adds no
+// members and inherits the value. It's `nonisolated` for the reason in the comment of `ChainMiddle`.
 @SharedObject(.availableInWorklets)
 open class WorkletObject: SharedObject {
   @JS
@@ -239,6 +240,8 @@ open class WorkletObject: SharedObject {
 
 @SharedObject
 public final class WorkletLeaf: WorkletObject, @unchecked Sendable {}
+
+nonisolated public final class PlainWorkletLeaf: WorkletObject, @unchecked Sendable {}
 
 @SharedObject("NamedWorkletObject", .availableInWorklets)
 public final class NamedWorkletObject: SharedObject {}

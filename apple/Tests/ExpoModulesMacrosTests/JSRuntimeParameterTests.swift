@@ -312,6 +312,10 @@ struct JSRuntimeParameterTests {
             let arg0 = try Double.decode(arguments.borrowedValue(at: 0), in: runtime)
             return Circle(radius: arg0, in: runtime)
           }
+
+          nonisolated public override class var _isAvailableInWorklets: Bool {
+            false
+          }
         }
         """
     )

@@ -288,6 +288,47 @@ struct SharedObjectMacroTests {
   }
 
   @Test
+  func `A subclass without the availableInWorklets option isn't available in worklet runtimes`() {
+    // `ImageRef` can have the option, so the class doesn't inherit it: its own members need the option too. The class is
+    // `open`, so a subclass in another module can override the value.
+    assertExpansion(
+      """
+      @SharedObject
+      open class Thumbnail: ImageRef {
+      }
+      """,
+      expandedSource: """
+        open class Thumbnail: ImageRef {
+
+          nonisolated open override class var _jsName: String {
+            "Thumbnail"
+          }
+
+          nonisolated open override class var _jsClassType: (any AnyJavaScriptClass.Type)? {
+            Thumbnail.self
+          }
+
+          nonisolated open override class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
+            super._jsClassType
+          }
+
+          @JavaScriptActor
+          open override class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+          }
+
+          @JavaScriptActor
+          open override class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+          }
+
+          nonisolated open override class var _isAvailableInWorklets: Bool {
+            false
+          }
+        }
+        """
+    )
+  }
+
+  @Test
   func `SharedRef subclass binds its @JS members and takes SharedRef arguments`() {
     assertExpansion(
       """
@@ -393,6 +434,10 @@ struct SharedObjectMacroTests {
 
           @JavaScriptActor
           public override class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+          }
+
+          nonisolated public override class var _isAvailableInWorklets: Bool {
+            false
           }
         }
         """
@@ -568,6 +613,10 @@ struct SharedObjectMacroTests {
               }
               Thumbnail.clearCache()
             }
+          }
+
+          nonisolated public override class var _isAvailableInWorklets: Bool {
+            false
           }
         }
         """
