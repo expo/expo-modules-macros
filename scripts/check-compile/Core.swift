@@ -2036,6 +2036,10 @@ open class ExpoNativeView {
   public init(appContext: AppContext? = nil) {
     self.appContext = appContext
   }
+
+  /// As in core, the view deinitializes on the main actor. `@ExpoView` adds `isolated deinit {}` to a view that
+  /// declares no `deinit`.
+  isolated deinit {}
 }
 
 @MainActor
@@ -2187,7 +2191,8 @@ extension AnyNativeSwiftUIView where StateType: ViewState<Props> {
   named(init),
   named(_hasJSMembers),
   named(_decorateView),
-  named(_assertTypesConformance)
+  named(_assertTypesConformance),
+  named(deinit)
 )
 @attached(memberAttribute)
 @attached(extension, conformances: AnyNativeUIKitView, AnyNativeSwiftUIView)

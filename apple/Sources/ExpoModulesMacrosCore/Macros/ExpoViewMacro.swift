@@ -22,10 +22,20 @@ import SwiftSyntaxMacros
 /// compile error at the author's own line ("requires that 'X' conform to 'AnyViewProps'")
 /// rather than a macro diagnostic. This macro therefore validates nothing about the props type.
 ///
-/// The expansion is a typealias and a conformance:
+/// The expansion is a typealias, a deinitializer and a conformance:
 ///
 ///   public typealias Props = CardProps
+///   isolated deinit {}
 ///   extension CardView: AnyNativeUIKitView {}
+///
+/// `ExpoNativeView` declares `isolated deinit {}`, so that a view deinitializes on the main actor. A class without a
+/// `deinit` of its own gets an implicit one, which a `.swiftinterface` declares as a nonisolated `deinit`. That
+/// `deinit` doesn't override the isolated one, so with library evolution, the compiler fails to verify the interface
+/// of a module with a `public` view. So the macro adds `isolated deinit {}` to a class that declares no
+/// `deinit`, also in a `#if` clause. A class that declares a `deinit` gets no second one. That `deinit` must be
+/// `isolated deinit` or `@MainActor deinit`, and the macro reports another one with a Fix-It that makes it `isolated`
+/// (see `nonisolatedDeinitDiagnostics(in:)`). Core's declaration of the macro lists `named(deinit)` among the member
+/// names, as the compiler requires.
 ///
 /// The struct form is a SwiftUI view. Core keeps the props, the React children and the app context, and creates the
 /// struct again with them. The macro adds the props and the children as constants, the app context as a property, and
@@ -140,6 +150,9 @@ public struct ExpoViewMacro: MemberMacro, ExtensionMacro, MemberAttributeMacro {
     if let diagnostic = didUpdatePropsDiagnostic(in: classDecl.memberBlock, propsType: propsType) {
       context.diagnose(diagnostic)
     }
+    for diagnostic in nonisolatedDeinitDiagnostics(in: classDecl.memberBlock) {
+      context.diagnose(diagnostic)
+    }
 
     var emitted: [DeclSyntax] = [
       """
@@ -153,6 +166,9 @@ public struct ExpoViewMacro: MemberMacro, ExtensionMacro, MemberAttributeMacro {
       emitted.append("public nonisolated static let _jsName = \"\(raw: jsName)\"")
     }
     emitted.append(contentsOf: viewMembers(of: classDecl, viewAttribute: node, in: context))
+    if !hasDeinitializer(in: classDecl.memberBlock) {
+      emitted.append("isolated deinit {}")
+    }
     return emitted
   }
 
@@ -214,6 +230,73 @@ extension ExpoViewMacro {
     }
     return [attribute]
   }
+}
+
+// MARK: - deinit
+
+/// Whether the class declares a `deinit`, also in a `#if` clause. The macro adds `isolated deinit {}` only to a class
+/// without one: a second `deinit` would be a redeclaration in the configurations that compile the clause.
+private func hasDeinitializer(in memberBlock: MemberBlockSyntax) -> Bool {
+  return flattenedMembers(memberBlock.members).contains { $0.decl.is(DeinitializerDeclSyntax.self) }
+}
+
+/// The errors for each `deinit` of the class, also in a `#if` clause, that doesn't run on the main actor. The `deinit`
+/// of `ExpoNativeView` is isolated, so the `deinit` of a view must be `isolated deinit` or `@MainActor deinit`. The
+/// compiler reports any other `deinit` too, but only in a build and without a Fix-It, while `expand` reports this
+/// error and `fix` applies its Fix-It.
+private func nonisolatedDeinitDiagnostics(in memberBlock: MemberBlockSyntax) -> [Diagnostic] {
+  return flattenedMembers(memberBlock.members).compactMap { member in
+    guard let deinitDecl = member.decl.as(DeinitializerDeclSyntax.self),
+      !deinitDecl.modifiers.contains(where: { $0.name.tokenKind == .keyword(.isolated) }),
+      !deinitDecl.attributes.contains(where: isMainActorAttribute)
+    else {
+      return nil
+    }
+    let fixIt = isolatingDeinitFixIt(for: deinitDecl)
+    return Diagnostic(
+      node: deinitDecl.deinitKeyword,
+      message: ExpoViewDiagnosticMessage(
+        "The deinit of an @ExpoView class must run on the main actor, like the deinit of ExpoNativeView. Change it to `isolated deinit`",
+        id: "expoview-nonisolated-deinit"
+      ),
+      fixIts: fixIt.map { [$0] } ?? []
+    )
+  }
+}
+
+/// The Fix-It that makes the `deinit` isolated: it replaces `nonisolated` with `isolated`, or adds `isolated`. `nil`
+/// when the `deinit` has an attribute that can be another global actor, because the compiler rejects a `deinit` with
+/// both.
+private func isolatingDeinitFixIt(for deinitDecl: DeinitializerDeclSyntax) -> FixIt? {
+  if deinitDecl.attributes.contains(where: hasGlobalActorShape) {
+    return nil
+  }
+  if let nonisolated = deinitDecl.modifiers.first(where: { $0.name.tokenKind == .keyword(.nonisolated) }) {
+    let isolated = DeclModifierSyntax(
+      name: .keyword(.isolated, leadingTrivia: nonisolated.leadingTrivia, trailingTrivia: nonisolated.trailingTrivia)
+    )
+    return FixIt(
+      message: ExpoViewFixItMessage(
+        "Replace '\(nonisolated.trimmedDescription)' with 'isolated'",
+        id: "expoview-isolate-deinit"
+      ),
+      changes: [.replace(oldNode: Syntax(nonisolated), newNode: Syntax(isolated))]
+    )
+  }
+  // The modifier takes the trivia before `deinit`, such as the line break and the indentation, so that it goes in
+  // front of the keyword.
+  let keyword = deinitDecl.deinitKeyword
+  let isolated = DeclModifierSyntax(
+    name: .keyword(.isolated, leadingTrivia: keyword.leadingTrivia, trailingTrivia: .space)
+  )
+  let newDecl =
+    deinitDecl
+    .with(\.modifiers, DeclModifierListSyntax(Array(deinitDecl.modifiers) + [isolated]))
+    .with(\.deinitKeyword, keyword.with(\.leadingTrivia, []))
+  return FixIt(
+    message: ExpoViewFixItMessage("Mark the deinit 'isolated'", id: "expoview-isolate-deinit"),
+    changes: [.replace(oldNode: Syntax(deinitDecl), newNode: Syntax(newDecl))]
+  )
 }
 
 // MARK: - didUpdateProps
