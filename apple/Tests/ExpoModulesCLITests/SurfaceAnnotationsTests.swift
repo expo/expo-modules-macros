@@ -333,21 +333,33 @@ struct PlatformTests {
       public final class CardView: ExpoNativeView {}
 
       #if os(iOS)
-      @ExpoModule(classes: [Media.Cache.self, Store<Int, String>.self])
-      #else
-      @ExpoModule("Library", classes: [
+      @ExpoModule(classes: [
         Media
           .Cache.self,
-        `Store`<Int,String>.self,
-      ], views: [CardView.self])
+        `Store`<Int, String>.self,
+      ])
+      #else
+      @ExpoModule("Library", classes: [Media.Cache.self, Store<Int,String>.self], views: [CardView.self])
       #endif
       public class Library: Module {}
+
+      #if os(iOS)
+      @ViewProps(extending: Media
+        .BaseProps.self)
+      #else
+      @ViewProps(extending: Media.BaseProps.self)
+      #endif
+      public struct CardProps {}
       """
     )
     #expect(visitor.sharedObjects.map(\.platforms) == [everyPlatform, everyPlatform])
     #expect(visitor.sharedObjects.first?.events.map(\.platforms) == [everyPlatform, everyPlatform])
     #expect(visitor.views.map(\.platforms) == [everyPlatform])
     #expect(visitor.modules.map(\.platforms) == [everyPlatform])
+    // The entry has the names of the first clause, which the scan looks up, so they have no line break.
+    #expect(visitor.modules.first?.classes.map(\.name) == ["Media.Cache", "Store<Int, String>"])
+    #expect(visitor.viewProps.map(\.platforms) == [everyPlatform])
+    #expect(visitor.viewProps.map(\.baseLookupName) == ["Media.BaseProps"])
   }
 
   @Test

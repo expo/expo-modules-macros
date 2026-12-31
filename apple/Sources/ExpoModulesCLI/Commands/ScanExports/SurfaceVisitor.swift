@@ -1752,7 +1752,7 @@ private func surfaceKey(of attributes: [AttributeSyntax], name: String) -> [[Str
       return [macro.rawValue, jsName ?? name]
         + genericArgumentTypes(of: attribute).map { withoutFormatting($0.trimmedDescription) }
     case .viewProps:
-      return [macro.rawValue, extendedPropsType(of: attribute).map(withoutFormatting(_:)) ?? ""]
+      return [macro.rawValue, extendedPropsType(of: attribute) ?? ""]
     case .event:
       let options = ["inline", "blocking"].filter { hasOption(attribute, named: $0, optionType: "EventOptions") }
       return [macro.rawValue, jsName ?? defaultEventName(for: name)] + options
@@ -1771,8 +1771,15 @@ private func withoutFormatting(_ type: String) -> String {
   return type.filter { !$0.isWhitespace && $0 != "`" }
 }
 
+/// The name of the type in a `T.self` argument without backticks. A name without generic arguments has no whitespace
+/// either, so a qualified name with a line break is found by its name. Generic arguments stay as written.
+private func typeName(of expression: ExprSyntax) -> String {
+  let spelling = expression.trimmedDescription.filter { $0 != "`" }
+  return spelling.contains("<") ? spelling : withoutFormatting(spelling)
+}
+
 /// The type names in an attribute's `label: [A.self, B.self]` argument, in source order. A qualified
-/// `Outer.A.self` keeps its full spelling. Returns an empty array when the argument is absent or isn't
+/// `Outer.A.self` keeps its qualifier. Returns an empty array when the argument is absent or isn't
 /// an array literal. A local copy of the macros' helper (the macro target can't be imported here).
 private func classListArgument(of attribute: AttributeSyntax, label: String) -> [String] {
   guard let args = attribute.arguments?.as(LabeledExprListSyntax.self),
@@ -1789,7 +1796,7 @@ private func classListArgument(of attribute: AttributeSyntax, label: String) -> 
     else {
       return nil
     }
-    return String(base.trimmedDescription.filter { $0 != "`" })
+    return typeName(of: base)
   }
 }
 
@@ -1805,7 +1812,7 @@ private func extendedPropsType(of attribute: AttributeSyntax) -> String? {
   else {
     return nil
   }
-  return String(base.trimmedDescription.filter { $0 != "`" })
+  return typeName(of: base)
 }
 
 /// The type annotation of `binding`, or the trailing type annotation shared across comma-separated
