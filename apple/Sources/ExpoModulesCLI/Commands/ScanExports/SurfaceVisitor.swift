@@ -1732,7 +1732,7 @@ private func enclosingClauses(of attribute: AttributeSyntax) -> Set<SyntaxIdenti
 
 /// What the surface reads from the active attributes of a declaration named `name`: each macro with the values that
 /// the surface takes from its arguments, and the `@MainActor` of a shared object. The key holds the values and not the
-/// source text, so attributes that write the same surface differently have the same key. The surface doesn't report the
+/// source text, so attributes that differ only in their formatting have the same key. The surface doesn't report the
 /// `views:` list and the options of a class macro, so the key leaves them out.
 private func surfaceKey(of attributes: [AttributeSyntax], name: String) -> [[String]] {
   let isSharedObject = attributes.contains { attributeName(of: $0) == DetectedMacro.sharedObject.rawValue }
@@ -1744,13 +1744,15 @@ private func surfaceKey(of attributes: [AttributeSyntax], name: String) -> [[Str
     let jsName = stringArgument(of: attribute)
     switch macro {
     case .expoModule:
-      return [macro.rawValue, jsName ?? name] + classListArgument(of: attribute, label: "classes")
+      return [macro.rawValue, jsName ?? name]
+        + classListArgument(of: attribute, label: "classes").map(withoutFormatting(_:))
     case .sharedObject, .jsClass:
       return [macro.rawValue, jsName ?? name]
     case .expoView:
-      return [macro.rawValue, jsName ?? name] + genericArgumentTypes(of: attribute).map(spellingWithoutTrivia(of:))
+      return [macro.rawValue, jsName ?? name]
+        + genericArgumentTypes(of: attribute).map { withoutFormatting($0.trimmedDescription) }
     case .viewProps:
-      return [macro.rawValue] + [extendedPropsType(of: attribute)].compactMap(\.self)
+      return [macro.rawValue, extendedPropsType(of: attribute).map(withoutFormatting(_:)) ?? ""]
     case .event:
       let options = ["inline", "blocking"].filter { hasOption(attribute, named: $0, optionType: "EventOptions") }
       return [macro.rawValue, jsName ?? defaultEventName(for: name)] + options
@@ -1764,10 +1766,9 @@ private func surfaceKey(of attributes: [AttributeSyntax], name: String) -> [[Str
   return key
 }
 
-/// The source text of a type without its whitespace, comments and backticks, so two spellings of the same type that
-/// differ only in them are equal.
-private func spellingWithoutTrivia(of type: TypeSyntax) -> String {
-  return type.tokens(viewMode: .sourceAccurate).map { $0.text.filter { $0 != "`" } }.joined(separator: " ")
+/// The spelling of a type without whitespace and backticks, so `Box<Int, String>` and `Box<Int,String>` are equal.
+private func withoutFormatting(_ type: String) -> String {
+  return type.filter { !$0.isWhitespace && $0 != "`" }
 }
 
 /// The type names in an attribute's `label: [A.self, B.self]` argument, in source order. A qualified

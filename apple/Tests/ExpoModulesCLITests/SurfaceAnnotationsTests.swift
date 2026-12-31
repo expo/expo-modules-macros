@@ -333,11 +333,12 @@ struct PlatformTests {
       public final class CardView: ExpoNativeView {}
 
       #if os(iOS)
-      @ExpoModule(classes: [Cache.self, Store.self])
+      @ExpoModule(classes: [Media.Cache.self, Store<Int, String>.self])
       #else
       @ExpoModule("Library", classes: [
-        Cache.self,
-        `Store`.self,
+        Media
+          .Cache.self,
+        `Store`<Int,String>.self,
       ], views: [CardView.self])
       #endif
       public class Library: Module {}
@@ -623,6 +624,41 @@ struct PlatformTests {
 
     // A condition that the scan can't answer makes its clause inactive.
     #expect(visitor.records.map(\.platforms) == [everyPlatform])
+  }
+
+  @Test
+  func `Reads @available in an #if on an extension, an event and an enum case`() throws {
+    let visitor = surface(
+      """
+      #if os(tvOS)
+      @available(*, unavailable)
+      #endif
+      extension Player {
+        #if os(iOS)
+        @available(iOS 17, *)
+        #endif
+        @Event var onStop: () -> Void
+      }
+
+      public enum Quality: String, Enumerable {
+        case low
+        #if os(macOS)
+        @available(*, unavailable)
+        #endif
+        case high
+      }
+      """
+    )
+    #expect(
+      visitor.extensionEvents.first?.events.first?.platforms == [
+        ExportedPlatform(name: "iOS", introduced: "17"),
+        ExportedPlatform(name: "macOS", introduced: nil),
+        ExportedPlatform(name: "watchOS", introduced: nil),
+        ExportedPlatform(name: "visionOS", introduced: nil),
+      ]
+    )
+    let cases = try #require(visitor.enums.first?.cases)
+    #expect(cases.map(\.platforms) == [everyPlatform, platforms("iOS", "tvOS", "watchOS", "visionOS")])
   }
 }
 

@@ -159,12 +159,15 @@ final class DetectionVisitor: SyntaxVisitor {
     kind: String,
     at node: some SyntaxProtocol
   ) {
-    // A declaration without a detected macro isn't reported, so its conditions give no warning.
-    guard flattenedAttributes(of: attributes).contains(where: { detectedMacro(of: $0) != nil }) else {
+    // A declaration without a detected macro isn't reported, and neither is one that an attribute outside `#if` makes
+    // unavailable, so their conditions aren't evaluated and give no warning.
+    guard flattenedAttributes(of: attributes).contains(where: { detectedMacro(of: $0) != nil }),
+      !makesUnavailable(attributes.compactMap { $0.as(AttributeSyntax.self) })
+    else {
       return
     }
     let activeAttributes = activeAttributes(in: attributes)
-    if let configuration, Availability(own: activeAttributes).isUnavailable(on: configuration.platform) {
+    guard !makesUnavailable(activeAttributes) else {
       return
     }
     for attribute in activeAttributes {
@@ -193,11 +196,11 @@ final class DetectionVisitor: SyntaxVisitor {
   }
 
   /// The attributes in the list that the scan reads, in source order: those of the detected macros, and those that
-  /// make the declaration unavailable on a platform. With a configuration, an `#if` gives those of its active
-  /// clause, otherwise those of every clause.
+  /// make the declaration unavailable on the platform of the configuration. With a configuration, an `#if` gives
+  /// those of its active clause, otherwise those of every clause.
   private func activeAttributes(in attributes: AttributeListSyntax) -> [AttributeSyntax] {
     let isRead = { (attribute: AttributeSyntax) in
-      self.detectedMacro(of: attribute) != nil || Availability(own: [attribute]).isUnavailableOnSomePlatform
+      self.detectedMacro(of: attribute) != nil || self.makesUnavailable([attribute])
     }
     return attributes.flatMap { element -> [AttributeSyntax] in
       if let attribute = element.as(AttributeSyntax.self) {
@@ -222,6 +225,14 @@ final class DetectionVisitor: SyntaxVisitor {
         return activeAttributes(in: attributes)
       }
     }
+  }
+
+  /// True when an `@available` in `attributes` makes the declaration unavailable on the platform of the configuration.
+  private func makesUnavailable(_ attributes: [AttributeSyntax]) -> Bool {
+    guard let configuration else {
+      return false
+    }
+    return Availability(own: attributes).isUnavailable(on: configuration.platform)
   }
 
   private func detectedMacro(of attribute: AttributeSyntax) -> DetectedMacro? {

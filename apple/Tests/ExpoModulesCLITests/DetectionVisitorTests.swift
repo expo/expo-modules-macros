@@ -805,6 +805,28 @@ struct ConditionalAttributeTests {
       ]
     )
   }
+
+  @Test
+  func `Doesn't warn about a condition that can't change the result`() {
+    let source = """
+      @available(macOS, unavailable)
+      #if canImport(SomeVendoredSDK)
+      @ExpoModule
+      #endif
+      final class NoMacModule {}
+
+      #if canImport(OtherVendoredSDK)
+      @available(iOS, unavailable)
+      #endif
+      @ExpoModule
+      final class PlainModule {}
+      """
+    // The first class is unavailable on macOS in any case, and the second attribute applies only to iOS.
+    let mac = visit(source, platform: "macOS")
+    #expect(mac.detections.map(\.name) == ["PlainModule"])
+    #expect(mac.warnings.isEmpty)
+    #expect(visit(source, platform: "iOS").warnings.count == 2)
+  }
 }
 
 @Suite("Scanning a directory")

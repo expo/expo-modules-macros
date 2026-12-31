@@ -185,11 +185,6 @@ struct Availability {
     }
   }
 
-  /// True when the attributes make the declaration unavailable on at least one platform.
-  var isUnavailableOnSomePlatform: Bool {
-    return isUnavailableEverywhere || !unavailable.isEmpty
-  }
-
   func isUnavailable(on platform: String) -> Bool {
     return isUnavailableEverywhere || unavailable.contains(platform.lowercased())
   }

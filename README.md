@@ -93,9 +93,9 @@ The compiler expands the attribute of the active clause. The macros don't evalua
 The scans use the active clause of each platform: `platforms` lists the platforms whose clause has the macro, and an `@available` in an `#if` applies only on the platforms of its clause. A type can have more than one entry, each with its own platforms:
 
 - In `scan-packages`, one for each different macro or JS name that the clauses give it.
-- In `scan-exports`, one for each different macro, JS name, `classes:` list, props or state type of a view, `extending:` type of `@ViewProps`, or `@MainActor` of a shared object. An `@Event` has one for each different JS name or option. Clauses that write the same values differently, or that differ only in what the surface doesn't report, such as `views:`, give one entry.
+- In `scan-exports`, one for each different macro, JS name, `classes:` list, props or state type of a view, or `@MainActor` of a shared object. An `@Event` has one for each different JS name or option. Clauses that differ only in their formatting, or in what the surface doesn't report, such as `views:`, give one entry.
 
-A condition that a scan can't evaluate, such as `canImport` of a package, leaves the class without platforms in `scan-packages` and leaves it out of `scan-exports`, also when each clause has the macro. Write the macro outside such an `#if`. The scans also ignore an `@available` inside such an `#if`.
+A condition that a scan can't evaluate, such as `canImport` of a package, leaves the class without platforms in `scan-packages` and leaves it out of `scan-exports`, also when each clause has the macro. Write the macro outside such an `#if`. The scans also ignore an `@available` inside such an `#if`, so `platforms` can list a platform where the class is unavailable.
 
 ## Sendable conformance
 
