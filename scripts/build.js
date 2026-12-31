@@ -41,6 +41,7 @@ function spawnAsync(command, args, options = {}) {
  */
 const releaseBuildArgs = ['build', '-c', 'release', '--build-system', 'native', '--product', 'ExpoModulesMacrosTool'];
 
+// @ref LLP 0004#static-swift-runtime -- Why the flag goes to the compiler directly
 /**
  * The extra `swift build` arguments on Windows. `-static-stdlib` links the Swift runtime into the
  * executable, so it runs without a Swift toolchain on PATH and doesn't depend on the version of one
@@ -57,6 +58,7 @@ const windowsBuildArgs = [
   '-Xswiftc', '-gnone',
 ];
 
+// @ref LLP 0004#static-swift-runtime -- Why the flag goes to the compiler directly
 /**
  * The extra `swift build` arguments on Linux. `-static-stdlib` links the Swift runtime into the
  * executable, so it runs without a Swift toolchain and doesn't depend on the version of one. As on

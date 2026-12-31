@@ -1,5 +1,6 @@
 import SwiftSyntax
 
+// @ref LLP 0002#expand-hints -- `expand` passes every conformance, so the macros need hints
 /// What the `expand` command knows about the files that it expands, for the macros that read more than
 /// their own declaration. The compiler tells a macro which conformances a class already has, through the
 /// `conformingTo` list of its roles. `expand` passes every conformance of the macro declaration for every

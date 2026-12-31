@@ -8,6 +8,7 @@ import FoundationEssentials
 import Foundation
 #endif
 
+// @ref LLP 0005#scanner-output-versions -- When to bump, and what else to update
 /// Version of the `fix --json` output shape. Independent of the scan and expand schema versions:
 /// bump it when the shape of `FixResult` changes, together with `SUPPORTED_FIX_SCHEMA_VERSION` and
 /// the mirror types in `src/types.ts`.

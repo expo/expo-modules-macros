@@ -1,6 +1,7 @@
 import ExpoModulesMacrosCore
 import SwiftSyntax
 
+// @ref LLP 0005#scanner-output-versions -- When to bump, and what else to update
 /// Version of the `expand --json` output shape. Independent of the scan schema versions: bump it when
 /// the shape of `ExpandResult` changes, together with `SUPPORTED_EXPAND_SCHEMA_VERSION` and the mirror
 /// types in `src/types.ts`.

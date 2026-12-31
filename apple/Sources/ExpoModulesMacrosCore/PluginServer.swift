@@ -5,6 +5,7 @@ import SwiftSyntaxMacros
 /// target that SwiftPM loads as the plugin.
 private let pluginModuleName = "ExpoModulesMacros"
 
+// @ref LLP 0001#macro-lookup-by-type-name -- Why the server has its own macro provider
 /// Runs the compiler plugin server on stdin and stdout until the compiler closes the connection.
 ///
 /// `CompilerPlugin.main()` finds a macro by comparing `String(reflecting:)` of each type with

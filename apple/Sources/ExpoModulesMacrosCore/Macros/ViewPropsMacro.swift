@@ -846,6 +846,7 @@ private func basePropertyCollisionDiagnostic(for pattern: IdentifierPatternSynta
   )
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Reads and validates the props type's stored properties, splitting them into value props and events.
 ///
 /// Rejects what can't be expressed: a non-`struct` declaration (the class form is the SwiftUI path and
@@ -1254,6 +1255,7 @@ private func emptyClosure(arity: Int) -> String {
   return "{ \(Array(repeating: "_", count: arity).joined(separator: ", ")) in }"
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The function type a props property declares, unwrapping any number of enclosing parentheses and an
 /// optional wrapper, or `nil` when the type isn't a function. `@Sendable`/`@escaping` and other
 /// attributed forms unwrap to the function type underneath.
@@ -1323,6 +1325,7 @@ private func propNameEnum(valueProps: [ViewProp], baseType: String?) -> DeclSynt
     """
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The `PropName` enum of a struct that extends props: a case for each own value prop, and
 /// `base(BaseProps.PropName)` for the props of the base. An enum with an associated value can't have a raw
 /// type, so it conforms to `RawRepresentable` and `CaseIterable` by hand. Own names come first in

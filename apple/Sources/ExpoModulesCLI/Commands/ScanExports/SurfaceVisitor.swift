@@ -2,6 +2,7 @@ import ExpoModulesMacrosCore
 import SwiftParser
 import SwiftSyntax
 
+// @ref LLP 0002#two-implementations-of-the-macro-rules -- Must match the rules of the macros
 /// Extracts the full JS-exported surface of every `@ExpoModule`, `@SharedObject`, `@JSClass`, `@Record`,
 /// `@ExpoView`, and `@ViewProps` type: their `@JS` members, record properties, view props, and view
 /// events. The deep counterpart to `DetectionVisitor`. Recognition is purely syntactic and re-reads

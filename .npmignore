@@ -21,3 +21,6 @@ pnpm-workspace.yaml
 
 # Build and release scripts, used only in this repository.
 /scripts/**/*
+
+# The design documents, used only in this repository.
+/llp/**/*

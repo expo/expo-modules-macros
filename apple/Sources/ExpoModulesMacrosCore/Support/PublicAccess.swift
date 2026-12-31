@@ -2,6 +2,7 @@ import SwiftDiagnostics
 import SwiftSyntax
 import SwiftSyntaxMacros
 
+// @ref README.md#access-level -- What users are told about this warning
 /// Warns when a class that autolinking exports isn't `public` or `open`. Autolinking generates the modules
 /// provider in the app target, so it can reference only public classes of other modules. The warning has a
 /// fix-it that makes the class `public`. A local class is skipped, because it can't have an access modifier.

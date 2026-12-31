@@ -72,6 +72,7 @@ struct ScannedClass: Codable, Equatable {
   let file: String
 }
 
+// @ref LLP 0005#scanner-output-versions -- When to bump, and what else to update
 /// Version of the `scan-packages` output shape. Bumped on any breaking change to the envelope or to
 /// `ScannedClass`, so `expo-modules-autolinking` can verify it understands the output before
 /// trusting it (and fall back to config-declared modules when it doesn't). Version 2 added the

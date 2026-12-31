@@ -721,6 +721,7 @@ export interface FixResult {
   files: FixedFile[];
 }
 
+// @ref LLP 0005#scanner-output-versions -- Keep equal to the Swift constants
 /**
  * The output schema versions this package was written against. The wrapper compares these to the
  * `schemaVersion` in each report and throws on a mismatch, so a binary/wrapper version skew surfaces

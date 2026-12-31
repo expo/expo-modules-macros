@@ -199,6 +199,7 @@ private func validatedRecord(of declaration: some DeclGroupSyntax) throws -> Val
   )
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// A single record property discovered on the type, paired with everything the synthesized
 /// conversions need: its property name, its written type, and how the source may omit it.
 private struct RecordProperty {
@@ -232,6 +233,7 @@ private struct RecordProperty {
     return defaultValue != nil
   }
 
+  // @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
   /// Required properties must be present in the source; omission throws.
   var isRequired: Bool {
     return !hasDefault && !isOptional
@@ -244,6 +246,7 @@ private struct RecordProperty {
   }
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Discovers the record's properties: every stored `var`/`let` binding that is not `static`,
 /// `private`, `fileprivate`, `lazy`, or computed. Each property must declare an explicit type
 /// annotation, since the synthesized conversions name the type (e.g. `Type.decode(…)`).

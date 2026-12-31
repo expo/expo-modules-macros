@@ -214,6 +214,7 @@ private struct EventMember {
   }
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Validates the declaration `@Event` is attached to and reads the event out of it. The checks
 /// mirror what the expansion relies on: a single-binding instance `var` (the macro synthesizes a
 /// computed getter, so `let`, accessors, and initializers are all incompatible) whose type is a
@@ -406,6 +407,7 @@ private func nonLiteralEventNameDiagnostic(for expression: ExprSyntax) -> Diagno
   ])
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// How an `@Event` is dispatched to JavaScript, picked by its option.
 private enum EventDispatch {
   case scheduled
@@ -490,6 +492,7 @@ internal func eventJSName(of varDecl: VariableDeclSyntax, attribute: AttributeSy
 
 // MARK: - Default event name
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The default JS event name for a property: the Swift name with the conventional `on` prefix
 /// stripped and the remainder decapitalized (`onStatusChange` → `statusChange`). The two sides
 /// idiomatically want different names: the Swift property reads as invoking a handler
@@ -509,6 +512,7 @@ private func defaultEventName(for swiftName: String) -> String {
   return decapitalized(String(rest))
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Lowercases the leading uppercase run the way Swift's API importer does: a single leading
 /// capital is lowercased (`StatusChange` → `statusChange`); a longer acronym run keeps its last
 /// capital when a lowercase letter follows it, since that capital starts the next word
@@ -657,6 +661,7 @@ private func isTypeLevelModifier(_ modifier: DeclModifierSyntax) -> Bool {
   return modifier.name.tokenKind == .keyword(.static) || modifier.name.tokenKind == .keyword(.class)
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The function type underlying a property's type annotation, unwrapping attributes
 /// (`@Sendable (P) -> Void`) and single-element parentheses (`((P) -> Void)`). Returns `nil` when
 /// the annotation is missing or isn't a function type, including an optional function type:
@@ -677,6 +682,7 @@ private func underlyingFunctionType(of type: TypeSyntax?) -> FunctionTypeSyntax?
   return type.as(FunctionTypeSyntax.self)
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True when the function type's return is written as `Void` / `()`. Function types always carry an
 /// explicit return clause, so unlike a function declaration there's no "absent" case. A module-qualified
 /// `Swift.Void` and redundant parentheses (`(Void)`, `(())`) are accepted too, so a valid void return

@@ -43,6 +43,7 @@ func expandMacros(tree: SourceFileSyntax, file: String, symbols: [String]) -> Ex
   return expandMacrosWithHints(tree: tree, file: file, symbols: symbols)
 }
 
+// @ref LLP 0002#expand-hints -- Keep in step with the macros that give a class a JavaScript class
 /// The `ExpandHints` of the classes in `trees`. The superclass of a class is found by its name in the
 /// scope of the class, as Swift does (`scopedLookup`). A class that inherits `SharedObject`,
 /// `SharedRef`, or `AnySharedObject` (with or without module qualifiers, in any position of its
@@ -988,6 +989,7 @@ private final class OriginalDeclarations {
   }
 }
 
+// @ref LLP 0003#positions-in-rebuilt-members -- `#script` diagnostics in rebuilt members
 /// Maps a position in a freestanding macro expansion, such as `#script(...)`, in a member that the macro
 /// system rebuilt to the same position in the original file.
 ///

@@ -354,7 +354,7 @@ private func functionNode(from type: FunctionTypeSyntax) -> TypeNode {
 }
 
 /// True when a `throws` clause can actually throw: `throws`, `rethrows`, or typed `throws(E)` where
-/// `E` isn't `Never` / `Swift.Never` (also inside redundant parentheses). Mirrors `throwingKind(of:)`
+/// `E` isn't `Never` / `Swift.Never` (also inside redundant parentheses). Mirrors `ThrowingKind.init(_:)`
 /// in the macros.
 func isThrowingClause(_ clause: ThrowsClauseSyntax?) -> Bool {
   guard let clause else {

@@ -5,6 +5,7 @@ import CompilerPluginSupport
 import Foundation
 import PackageDescription
 
+// @ref LLP 0001#manifest-at-the-root -- The manifest stays at the root for the package identity
 let package = Package(
   name: "ExpoModulesMacros",
   platforms: [.macOS(.v13)],
@@ -14,6 +15,8 @@ let package = Package(
     // `#externalMacro(module: "ExpoModulesMacros", ...)` depends on this product, and the targets that
     // depend on it get the plugin too. CocoaPods builds keep loading the prebuilt binary. The name
     // differs from the macro target's, because SwiftPM already has a product of that name for it.
+    // @ref LLP 0005#swift-package-product -- `expo/expo` depends on this product by name
+    // @ref LLP 0001#plugin-product-and-its-empty-target -- The product name and the target that it holds
     .library(name: "ExpoModulesMacrosPlugin", targets: ["ExpoModulesMacrosPlugin"]),
     .executable(name: "ExpoModulesMacrosTool", targets: ["ExpoModulesMacrosTool"]),
   ],
@@ -23,6 +26,7 @@ let package = Package(
   targets: [
     // The macro implementations, shared by the plugin and the tool. The macro target can't be a
     // dependency of an executable, so they live in a library target.
+    // @ref LLP 0001#macro-implementations-in-a-library-target -- Shared by the plugin and the tool
     .target(
       name: "ExpoModulesMacrosCore",
       dependencies: [
@@ -58,6 +62,7 @@ let package = Package(
     // itself: Xcode then passes the module map of `ExpoModulesMacrosCore`, which it builds for the
     // host only, to the iOS target that depends on the product, and the build fails with
     // `ExpoModulesMacrosCore.modulemap not found`.
+    // @ref LLP 0001#plugin-product-and-its-empty-target -- This empty target is required
     .target(
       name: "ExpoModulesMacrosPlugin",
       dependencies: ["ExpoModulesMacros"],
@@ -97,6 +102,7 @@ let package = Package(
 
 // The Tests directory is excluded from the published npm package,
 // so only declare the test target when building from the repository.
+// @ref LLP 0001#test-targets-only-in-the-repository -- The npm package has no Tests directory
 if FileManager.default.fileExists(atPath: Context.packageDirectory + "/apple/Tests") {
   package.targets.append(
     .testTarget(

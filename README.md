@@ -247,7 +247,9 @@ swift build
 swift test
 ```
 
-The scripts and the TypeScript wrapper use [pnpm](https://pnpm.io), at the version in `packageManager` in `package.json`. Run `pnpm install` to install the TypeScript dependencies, `pnpm run typecheck` to check the wrapper, `pnpm test` to build and run the Node tests, and `pnpm run check` to run the full local validation suite (portability lint, formatting lint, Swift build and tests, macro compile check on macOS, TypeScript checks and tests, and `check-scan.js` against the debug binary).
+The scripts and the TypeScript wrapper use [pnpm](https://pnpm.io), at the version in `packageManager` in `package.json`. Run `pnpm install` to install the TypeScript dependencies, `pnpm run typecheck` to check the wrapper, `pnpm test` to build and run the Node tests, and `pnpm run check` to run the full local validation suite (portability lint, LLP reference check, formatting lint, Swift build and tests, macro compile check on macOS, TypeScript checks and tests, and `check-scan.js` against the debug binary).
+
+The reasons behind the design are in the numbered documents in `llp/`, which follow [Linked Literate Programming](https://github.com/ccheever/llp). A `@ref LLP NNNN#anchor` comment in the code names the section that governs the code below it. `python3 scripts/ref-check` checks that these references resolve, as CI does.
 
 The Swift sources are formatted with [swift-format](https://github.com/swiftlang/swift-format), using the same configuration (`.swift-format`) as the `expo/expo` repository. `pnpm run swift:format` formats the `.swift` files that Git tracks or doesn't ignore in place, and `pnpm run swift:lint` checks them without changes, as CI does.
 

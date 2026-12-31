@@ -14,6 +14,7 @@ public struct ProvidedMacro {
     return type is any FreestandingMacro.Type
   }
 
+  // @ref LLP 0005#macro-declarations -- Must match the declarations in `expo-modules-core`
   /// Every macro of the plugin. The compiler gets the types from `providingMacros`, and `expand`
   /// matches the attributes by name and passes the conformances, so both read this list. swift-syntax
   /// passes one list to every role, so `@JSClass` lists `AnySharedObject`, which only its member role

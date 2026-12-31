@@ -1,5 +1,6 @@
 import SwiftSyntax
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// A `@JS init` collected for direct JSI binding. A class has at most one (JS classes have a single
 /// constructor). Instead of a `Constructor { … }` DSL entry, the macro synthesizes a
 /// `_constructInstance(...)` hook that decodes the JS arguments and returns a fresh instance; unlike

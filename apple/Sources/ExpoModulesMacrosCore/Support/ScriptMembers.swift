@@ -335,6 +335,7 @@ internal func isLeftOutForScript(_ decl: some DeclSyntaxProtocol) -> Bool {
   return false
 }
 
+// @ref LLP 0003#split-of-the-diagnostics -- The class macros report the misuses in their body
 /// Reports the uses of `#script` in a class body that aren't the body of a member written in
 /// JavaScript. The class macro reads the whole body, so it reports them with any compiler, unlike
 /// `ScriptMacro`, which sees only its lexical context:

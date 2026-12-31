@@ -88,6 +88,7 @@ func detect(
 
 // MARK: - Pre-filter
 
+// @ref LLP 0002#pre-filter -- The scans parse only the files that pass this filter
 /// The spelled forms whose presence makes a file worth parsing: each macro's attribute right after an
 /// `@` (`@ExpoModule`, `@JS`, …), each freestanding macro right after a `#` (`#script`, for `expand`),
 /// plus bare names for the types recognized by a conformance rather than an attribute (`Enumerable` for

@@ -76,6 +76,7 @@ func declaredClassNames(in source: String) -> Set<String> {
   }
 }
 
+// @ref LLP 0002#pre-filter -- The one exception to the pre-filter in the scans
 /// Parses the files that the pre-filter skipped and that may declare a superclass of a `@SharedObject` or
 /// `@JSClass` class that the scan hasn't found, and returns the classes without a macro in them, with the
 /// number of files it parsed. `classFiles` maps a class name to the skipped files that may declare it (see
