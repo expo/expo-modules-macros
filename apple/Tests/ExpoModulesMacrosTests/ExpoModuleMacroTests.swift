@@ -4913,6 +4913,208 @@ struct ExpoModuleMacroTests {
   }
 
   @Test
+  func `@JS with its attribute inside #if is diagnosed on the attribute`() {
+    assertExpansion(
+      """
+      @ExpoModule
+      public final class MyModule: Module {
+        #if DEBUG
+        @JS
+        #endif
+        func debugOnly() {}
+      }
+      """,
+      expandedSource: """
+        public final class MyModule: Module {
+          #if DEBUG
+          @JS
+          #endif
+          func debugOnly() {}
+
+          nonisolated public static let _jsName = "MyModule"
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "A @JS attribute can't be inside '#if': the class macro doesn't evaluate the condition, so this member wouldn't be bound to JavaScript. Move @JS out of the '#if', and put an '#if' inside the member body instead",
+          line: 4,
+          column: 3,
+          severity: .error
+        )
+      ]
+    )
+  }
+
+  // `assertMacroExpansion` doesn't expand a macro inside `#if`, so these tests cover what `@JS` reads from the
+  // attributes of its class. The fixtures in `scripts/check-compile` cover the class macros.
+  @Test(arguments: [
+    "@ExpoModule", "@ExpoModulesCore.ExpoModule", "@SharedObject", "@JSClass", "@ExpoView<Props>", "@ViewState",
+  ])
+  func `@JS finds the macro of its class in any clause of an #if`(macro: String) {
+    assertExpansion(
+      """
+      #if os(macOS)
+      @objc
+      #elseif os(iOS)
+      #if DEBUG
+      \(macro)
+      #endif
+      #endif
+      public class MyClass: Base {
+        @JS
+        func greet() {}
+      }
+      """,
+      expandedSource: """
+        #if os(macOS)
+        @objc
+        #elseif os(iOS)
+        #if DEBUG
+        \(macro)
+        #endif
+        #endif
+        public class MyClass: Base {
+          func greet() {}
+        }
+        """
+    )
+  }
+
+  @Test(arguments: [
+    // The macro is active only with `@MainActor`.
+    ("#if os(iOS)\n@MainActor\n@SharedObject\n#endif", true),
+    ("#if os(iOS)\n@MainActor\n#if DEBUG\n@SharedObject\n#endif\n#endif", true),
+    ("#if os(iOS)\n@MainActor\n@SharedObject(\"A\")\n#else\n@Swift.MainActor\n@SharedObject(\"B\")\n#endif", true),
+    // The macro can be active without `@MainActor`.
+    ("#if os(iOS)\n@MainActor\n@SharedObject(\"A\")\n#else\n@SharedObject(\"B\")\n#endif", false),
+    ("#if os(iOS)\n@MainActor\n#endif\n#if DEBUG\n@SharedObject\n#endif", false),
+  ])
+  func `@JS reads the @MainActor of its class only when it applies with each class macro`(
+    attributes: String,
+    isMainActor: Bool
+  ) {
+    assertExpansion(
+      """
+      \(attributes)
+      public final class Player: SharedObject {
+        @JS
+        init(size: Int) {}
+      }
+      """,
+      expandedSource: """
+        \(attributes)
+        public final class Player: SharedObject {
+          init(size: Int) {}
+        }
+        """,
+      diagnostics: isMainActor
+        ? [
+          DiagnosticSpec(
+            message:
+              "A @JS initializer can't inherit '@MainActor' from 'Player': JavaScript constructs an instance synchronously on the JavaScript thread. Mark the initializer 'nonisolated' or '@JavaScriptActor', or expose a static @JS factory function instead",
+            line: attributes.split(separator: "\n").count + 2,
+            column: 3,
+            severity: .error
+          )
+        ] : []
+    )
+  }
+
+  @Test
+  func `An @Event name inside #if collides only with an event outside #if`() {
+    let message = { (name: String, first: String) in
+      "The event name '\(name)' is already used by the earlier @Event '\(first)'. Both properties emit the same event, so a JavaScript listener can't tell them apart. Give one of them another name with @Event(\"...\")"
+    }
+    assertExpansion(
+      """
+      @ExpoModule
+      public final class MyModule: Module {
+        @Event("tap") var onTap: () -> Void
+
+        #if os(iOS)
+        @Event("tap")
+        #else
+        @Event("click")
+        #endif
+        var onPress: () -> Void
+
+        #if os(iOS)
+        @Event("click")
+        #endif
+        var onClick: () -> Void
+      }
+      """,
+      expandedSource: """
+        public final class MyModule: Module {
+          var onTap: () -> Void {
+            get {
+              return { [dispatcher = self._eventDispatcher] in
+                dispatcher._dispatch("tap")
+              }
+            }
+          }
+
+          #if os(iOS)
+          @Event("tap")
+          #else
+          @Event("click")
+          #endif
+          var onPress: () -> Void
+
+          #if os(iOS)
+          @Event("click")
+          #endif
+          var onClick: () -> Void
+
+          nonisolated public static let _jsName = "MyModule"
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message: message("tap", "onTap"),
+          line: 10,
+          column: 7,
+          severity: .warning,
+          notes: [NoteSpec(message: "'tap' is first used here", line: 3, column: 21)]
+        )
+      ]
+    )
+  }
+
+  @Test
+  func `A static @JS member is diagnosed when @ExpoModule is inside #if`() {
+    assertExpansion(
+      """
+      #if os(iOS)
+      @ExpoModule
+      #endif
+      public class MyModule: Module {
+        @JS
+        static func greet() {}
+      }
+      """,
+      expandedSource: """
+        #if os(iOS)
+        @ExpoModule
+        #endif
+        public class MyModule: Module {
+          static func greet() {}
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "A @JS member of an @ExpoModule class can't be 'static' or 'class': JavaScript gets one module object, and @ExpoModule binds the members of the instance to it. Make the member an instance member",
+          line: 5,
+          column: 3,
+          severity: .error
+        )
+      ]
+    )
+  }
+
+  @Test
   func `Variadic, opaque some, and where-constrained @JS members are diagnosed and left unbound`() {
     assertExpansion(
       """

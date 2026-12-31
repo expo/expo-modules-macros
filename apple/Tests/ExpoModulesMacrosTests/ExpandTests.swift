@@ -1,5 +1,6 @@
 import ExpoModulesMacrosCore
 import Foundation
+import SwiftParser
 import Testing
 
 @testable import ExpoModulesCLI
@@ -536,6 +537,113 @@ struct ExpandTests {
   }
 
   @Test
+  func `Expands the first clause with a macro of an #if in the attribute list of a type`() throws {
+    let source = """
+      import ExpoModulesCore
+
+      /// Reads the clipboard.
+      #if os(tvOS)
+      @available(tvOS 17, *)
+      #elseif os(macOS)
+      @ExpoModulesCore.ExpoModule("Clipboard")
+      #else
+      @ExpoModule("Other", views: [PasteButton.self])
+      #endif
+      public final class ClipboardModule: Module {
+        @JS func getString() -> String { "" }
+        @JS func take(callbacks: [() -> Void]) {}
+      }
+
+      #if os(iOS)
+      @available(iOS 17, *)
+      #endif
+      @Record
+      struct Options {}
+      """
+    let result = expandMacros(source: source, file: "ClipboardModule.swift", symbols: [])
+    // The positions are the ones in the original file.
+    #expect(result.diagnostics.map { [$0.line, $0.column] } == [[13, 29]])
+    let expansion = try #require(result.expansions.only)
+    #expect(
+      expansion.source.contains("/// Reads the clipboard.\n\npublic final class ClipboardModule: Module {")
+    )
+    #expect(expansion.source.contains("static let _jsName = \"Clipboard\""))
+    #expect(expansion.source.contains("object.setProperty(\"getString\")"))
+    #expect(!expansion.source.contains("Other"))
+    // An `#if` without a macro stays.
+    #expect(expansion.source.contains("#if os(iOS)\n@available(iOS 17, *)\n#endif"))
+  }
+
+  @Test
+  func `Expands only one macro of a type with macros in two #ifs`() throws {
+    let source = """
+      #if os(iOS)
+      @ExpoModule("Phone")
+      #endif
+      #if os(macOS)
+      @ExpoModule("Mac")
+      #endif
+      public final class MyModule: Module {}
+
+      #if os(iOS)
+      @SharedObject
+      #endif
+      @JSClass
+      public final class Shape {
+        @JS init() {}
+      }
+      """
+    let result = expandMacros(source: source, file: "MyModule.swift", symbols: [])
+    #expect(result.diagnostics.isEmpty)
+    let expansion = try #require(result.expansions.only)
+    #expect(expansion.source.components(separatedBy: "static let _jsName").count == 2)
+    #expect(expansion.source.contains("static let _jsName = \"Phone\""))
+    #expect(expansion.source.contains("#if os(macOS)\n@ExpoModule(\"Mac\")\n#endif"))
+    // A macro outside the `#if` is in every build.
+    #expect(expansion.source.contains("extension Shape: nonisolated AnyJavaScriptClass"))
+    #expect(expansion.source.contains("#if os(iOS)\n@SharedObject\n#endif"))
+  }
+
+  @Test
+  func `Expands an @Event inside #if and reports its diagnostics at their location`() throws {
+    let source = """
+      @ExpoModule
+      public final class MyModule: Module {
+        #if os(iOS)
+        @ExpoModulesCore.Event("tap")
+        #else
+        @Event("click")
+        #endif
+        var onPress: () -> Void
+
+        #if os(iOS)
+        @Event
+        #endif
+        var onCount: () -> Int
+      }
+      """
+    let result = expandMacros(source: source, file: "MyModule.swift", symbols: [])
+    #expect(result.diagnostics.map { [$0.line, $0.column] } == [[13, 22]])
+    let expansion = try #require(result.expansions.only)
+    #expect(expansion.source.contains("dispatcher._dispatch(\"tap\")"))
+    #expect(!expansion.source.contains("click"))
+  }
+
+  @Test
+  func `Finds a superclass whose macro is inside #if in expandHints`() throws {
+    let source = """
+      #if os(iOS)
+      @JSClass
+      #endif
+      open class Shape {}
+
+      @JSClass
+      public final class Circle: Shape {}
+      """
+    #expect(expandHints(in: [Parser.parse(source: source)]).jsSubclassNames == ["Circle"])
+  }
+
+  @Test
   func `Treats subclasses of AnySharedObject as shared objects in expandHints`() throws {
     let source = """
       open class DirectBase: AnySharedObject {}
@@ -1067,6 +1175,52 @@ struct FixTests {
           """
       )
       #expect(expandMacros(source: fixed, file: file, symbols: []).diagnostics.isEmpty)
+    }
+  }
+
+  @Test
+  func `Applies a Fix-It in a class whose macro is inside #if`() throws {
+    let source = """
+      #if os(macOS)
+      @ExpoModule("Clipboard")
+      #else
+      @ExpoModule("Clipboard", views: [PasteButton.self])
+      #endif
+      final class ClipboardModule: Module {
+        @JS(.concurrent) func load() -> Int { 1 }
+      }
+
+      """
+    try withFile(source) { file in
+      #expect(ScannerCLI.run(arguments: ["fix", file], expander: expander) == 0)
+      let fixed = try String(contentsOfFile: file, encoding: .utf8)
+      #expect(
+        fixed
+          == source
+          .replacingOccurrences(of: "final class", with: "public final class")
+          .replacingOccurrences(of: "load() -> Int", with: "load() async -> Int")
+      )
+    }
+  }
+
+  @Test
+  func `Leaves macros in separate #ifs alone, because they may never be active together`() throws {
+    let source = """
+      #if os(iOS)
+      @SharedObject
+      #endif
+      #if os(macOS)
+      @JSClass
+      #endif
+      public final class Shape: Base {
+        @JS init() {}
+      }
+
+      """
+    try withFile(source) { file in
+      #expect(ScannerCLI.run(arguments: ["fix", file], expander: expander) == 0)
+      let fixed = try String(contentsOfFile: file, encoding: .utf8)
+      #expect(fixed == source)
     }
   }
 

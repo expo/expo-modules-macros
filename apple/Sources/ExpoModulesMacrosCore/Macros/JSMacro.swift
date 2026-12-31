@@ -218,7 +218,7 @@ private func isInViewMemberClass(_ context: some MacroExpansionContext) -> Bool 
 /// The enclosing `@SharedObject` class when the member is declared directly inside one, or `nil`.
 private func enclosingSharedObjectClass(_ context: some MacroExpansionContext) -> ClassDeclSyntax? {
   guard let classDecl = context.lexicalContext.first?.as(ClassDeclSyntax.self),
-    classDecl.attributes.firstAttribute(named: "SharedObject") != nil
+    classDecl.attributes.firstAttributeInAnyClause(named: "SharedObject") != nil
   else {
     return nil
   }
@@ -394,7 +394,7 @@ private func diagnosePlacement(
     return
   }
   if let structDecl = context.lexicalContext.first?.as(StructDeclSyntax.self),
-    structDecl.attributes.firstAttribute(named: "ExpoView") != nil
+    structDecl.attributes.firstAttributeInAnyClause(named: "ExpoView") != nil
   {
     context.diagnose(
       Diagnostic(
@@ -443,7 +443,7 @@ private func diagnosePlacement(
   }
   if let modifiers = declaration.asProtocol(WithModifiersSyntax.self)?.modifiers, isTypeLevel(modifiers),
     let classDecl = context.lexicalContext.first?.as(ClassDeclSyntax.self),
-    classDecl.attributes.firstAttribute(named: "ExpoModule") != nil
+    classDecl.attributes.firstAttributeInAnyClause(named: "ExpoModule") != nil
   {
     context.diagnose(
       Diagnostic(
@@ -459,7 +459,7 @@ private func diagnosePlacement(
   }
   if let initDecl = declaration.as(InitializerDeclSyntax.self),
     let classDecl = context.lexicalContext.first?.as(ClassDeclSyntax.self),
-    classDecl.attributes.firstAttribute(named: "ExpoModule") != nil
+    classDecl.attributes.firstAttributeInAnyClause(named: "ExpoModule") != nil
   {
     let jsAttribute = initDecl.attributes.firstAttribute(named: "JS") ?? node
     let fixIts =
@@ -1336,7 +1336,7 @@ private func globalActorIsolation(
   guard let enclosing = context.lexicalContext.first else {
     return nil
   }
-  if let attribute = enclosing.asProtocol(WithAttributesSyntax.self)?.attributes.first(where: hasGlobalActorShape) {
+  if let attribute = enclosing.asProtocol(WithAttributesSyntax.self)?.attributes.globalActorsOfClass().first {
     return (attribute.trimmedDescription, enclosing.asProtocol(NamedDeclSyntax.self)?.name.text)
   }
   return nil

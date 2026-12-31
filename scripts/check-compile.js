@@ -83,8 +83,9 @@ const FIXTURE_FILES = [
 ];
 
 // The files that must fail to type-check, each on its own (see `checkExpectedErrors`): `JSClassErrors.swift` has the
-// `@JSClass` classes below shared objects, and `ScriptErrors.swift` the uses of `#script` that the macros report.
-const ERROR_FILES = ['JSClassErrors.swift', 'ScriptErrors.swift'];
+// `@JSClass` classes below shared objects, `ScriptErrors.swift` the uses of `#script` that the macros report, and
+// `ConditionalAttributeErrors.swift` the uses of `#if` in an attribute list that they report.
+const ERROR_FILES = ['JSClassErrors.swift', 'ScriptErrors.swift', 'ConditionalAttributeErrors.swift'];
 
 function fixture(file) {
   return path.join(fixturesDirectory, file);

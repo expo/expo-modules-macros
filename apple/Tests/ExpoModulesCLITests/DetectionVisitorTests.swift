@@ -702,6 +702,59 @@ struct IfConfigTests {
   }
 }
 
+@Suite("#if in an attribute list")
+struct ConditionalAttributeTests {
+  private let source = """
+    #if os(macOS)
+    @ExpoModule("Mac")
+    #elseif os(iOS)
+    #if DEBUG
+    @ExpoModule("Debug", views: [PasteButton.self])
+    #else
+    @ExpoModule("Phone")
+    #endif
+    #endif
+    public final class MyModule {}
+    """
+
+  @Test
+  func `With a platform, reads the attribute of the active clause`() {
+    #expect(detect(source, platform: "macOS").map(\.jsName) == ["Mac"])
+    #expect(detect(source, platform: "iOS").map(\.jsName) == ["Phone"])
+    #expect(detect(source, platform: "tvOS").isEmpty)
+
+    let debug = detect(source, platform: "iOS", defines: ["DEBUG"])
+    #expect(debug.map(\.jsName) == ["Debug"])
+    #expect(debug.first?.arguments.last == MacroArgument(label: "views", value: "[PasteButton.self]"))
+  }
+
+  @Test
+  func `Without a platform, reads the attributes of every clause`() {
+    #expect(detect(source).map(\.jsName) == ["Mac", "Debug", "Phone"])
+  }
+
+  @Test
+  func `Warns about a condition that it can't answer only when a clause has a detected macro`() {
+    let visitor = visit(
+      """
+      #if canImport(SomeVendoredSDK)
+      @ExpoModule
+      #endif
+      final class VendoredModule {}
+
+      #if canImport(OtherVendoredSDK)
+      @available(iOS 17, *)
+      #endif
+      @ExpoModule
+      final class PlainModule {}
+      """,
+      platform: "iOS"
+    )
+    #expect(visitor.detections.map(\.name) == ["PlainModule"])
+    #expect(visitor.warnings.map(\.message) == ["cannot evaluate 'canImport(SomeVendoredSDK)' in a static scan"])
+  }
+}
+
 @Suite("Scanning a directory")
 struct ScanTests {
   /// Creates a temporary directory tree of `(relativePath, contents)` files, runs `scanPackages` on
@@ -944,6 +997,68 @@ struct ScanTests {
       #expect(result.warnings.first?.message.contains("canImport(SomeVendoredSDK)") == true)
       #expect(result.warnings.first?.file.hasSuffix("Vendored.swift") == true)
       #expect(result.warnings.first?.line == 1)
+    }
+  }
+
+  @Test
+  func `Reports a class for each platform whose #if clause has the attribute`() throws {
+    try withTree([
+      (
+        "Clipboard.swift",
+        """
+        #if os(macOS)
+        @ExpoModule("ExpoClipboard")
+        #else
+        @ExpoModule("ExpoClipboard", views: [PasteButton.self])
+        #endif
+        public class ClipboardModule: Module {}
+        """
+      ),
+      (
+        "Named.swift",
+        """
+        #if os(macOS)
+        @ExpoModule("Mac")
+        #elseif os(iOS)
+        @ExpoModule("Phone")
+        #endif
+        public class NamedModule: Module {}
+        """
+      ),
+      (
+        "Shape.swift",
+        """
+        #if os(iOS)
+        @SharedObject
+        #else
+        @JSClass
+        #endif
+        public class Shape: Base {}
+        """
+      ),
+      (
+        "PasteButton.swift",
+        """
+        #if !os(macOS)
+        @ExpoView<PasteButtonProps>
+        #endif
+        public final class PasteButton: ExpoNativeView {}
+        """
+      ),
+    ]) { result in
+      // Clauses that give the class the same JS name are one entry.
+      let clipboard = result.modules.filter { $0.name == "ClipboardModule" }
+      #expect(clipboard.map(\.jsName) == ["ExpoClipboard"])
+      #expect(clipboard.map(\.platforms) == [["iOS", "macOS", "tvOS", "watchOS", "visionOS"]])
+
+      let named = result.modules.filter { $0.name == "NamedModule" }
+      #expect(named.map(\.jsName) == ["Mac", "Phone"])
+      #expect(named.map(\.platforms) == [["macOS"], ["iOS"]])
+
+      #expect(result.sharedObjects.map(\.platforms) == [["iOS"]])
+      #expect(result.classes.map(\.platforms) == [["macOS", "tvOS", "watchOS", "visionOS"]])
+      #expect(result.views.map(\.platforms) == [["iOS", "tvOS", "watchOS", "visionOS"]])
+      #expect(result.warnings.isEmpty)
     }
   }
 

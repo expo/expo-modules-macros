@@ -128,6 +128,7 @@ public struct ExpoModuleMacro: MemberMacro {
     }
 
     diagnoseJSInIfConfig(in: classDecl.memberBlock, in: context)
+    diagnoseConditionalGlobalActor(of: classDecl, in: context)
     diagnoseScriptMembers(in: classDecl.memberBlock, in: context)
     diagnoseJSNameCollisions(functions: functions, properties: properties, in: context)
     diagnoseReservedJSNames(functions: functions, properties: properties, on: .module, in: context)

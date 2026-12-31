@@ -63,7 +63,10 @@ struct ScannedClass: Codable, Equatable {
   /// include it, because the enclosing conditions depend on flags not asserted with `--define` or
   /// on conditions a static scan cannot answer (those are reported in `warnings`). The consumer
   /// must not assume such a class exists.
-  let platforms: [String]
+  ///
+  /// A class whose attribute is in an `#if` lists the platforms with an active attribute. When the clauses give
+  /// it different JS names, the class has one entry for each name.
+  var platforms: [String]
 
   /// Source file the class was found in, relative to the path the scanner was invoked with.
   let file: String
@@ -118,7 +121,7 @@ private let platformUniverse: [(condition: String, reported: String)] = [
 /// public entry (and `internal`) so tests can drive it without going through argv/stdout.
 ///
 /// Each file is parsed once and walked once per platform (plus once unconditionally to enumerate
-/// every type): a type's `platforms` are the OSes whose evaluated walk reached it, given the
+/// every type): a type's `platforms` are the OSes whose evaluated walk reached its attribute, given the
 /// asserted `defines`. The scanner reports the facts; filtering to the platform being linked is the
 /// consumer's call.
 func scanPackages(paths: [String], defines: Set<String> = []) -> ScanPackagesResult {
@@ -139,7 +142,7 @@ func scanPackages(paths: [String], defines: Set<String> = []) -> ScanPackagesRes
 
     // One evaluated walk per OS attributes each module to the platforms that include it. The walks
     // are cheap relative to the parse, which is shared.
-    var platformsByDetection: [String: [String]] = [:]
+    var platformsByAttribute: [Int: [String]] = [:]
     for platform in platformUniverse {
       let configuration = ScanBuildConfiguration(platform: platform.condition, defines: defines)
       let visitor = DetectionVisitor(
@@ -149,9 +152,8 @@ func scanPackages(paths: [String], defines: Set<String> = []) -> ScanPackagesRes
         configuration: configuration
       )
       visitor.walk(tree)
-      // A class with both `@SharedObject` and `@JSClass` has a detection for each, with the same key.
-      for key in Set(visitor.detections.map(detectionKey)) {
-        platformsByDetection[key, default: []].append(platform.reported)
+      for detection in withoutJSClassOfSharedObjects(visitor.detections) {
+        platformsByAttribute[detection.attributeOffset, default: []].append(platform.reported)
       }
       // The same unanswerable condition diagnoses identically in every per-platform walk; report
       // it once.
@@ -161,11 +163,15 @@ func scanPackages(paths: [String], defines: Set<String> = []) -> ScanPackagesRes
     }
 
     // `@ExpoModule`, `@SharedObject` and `@JSClass` reject anything but a class, and `@ExpoView` anything but a class
-    // or a SwiftUI view struct, so other declarations are never registered. A class with both `@SharedObject` and
-    // `@JSClass` is a shared object, as the macros treat it.
-    let sharedObjectKeys = Set(allModules.detections.filter { $0.macro == .sharedObject }.map(detectionKey))
+    // or a SwiftUI view struct, so other declarations are never registered.
+    let sharedObjectKeys = Set(allModules.detections.filter { $0.macro == .sharedObject }.map(declarationKey))
+    var registered: [(key: String, macro: DetectedMacro, scanned: ScannedClass)] = []
     for detection in allModules.detections where isRegistrable(detection) {
-      if detection.macro == .jsClass && sharedObjectKeys.contains(detectionKey(detection)) {
+      let key = declarationKey(detection)
+      let platforms = platformsByAttribute[detection.attributeOffset] ?? []
+      // A class that also has `@SharedObject` is a `@JSClass` class only on the platforms where that attribute isn't
+      // active.
+      if detection.macro == .jsClass && platforms.isEmpty && sharedObjectKeys.contains(key) {
         continue
       }
       // Resolve the JS name the way the macro does: explicit `@ExpoModule("Foo")`,
@@ -176,10 +182,21 @@ func scanPackages(paths: [String], defines: Set<String> = []) -> ScanPackagesRes
         name: detection.name,
         jsName: detection.jsName ?? withoutBackticks(detection.name),
         accessLevel: detection.accessLevel,
-        platforms: platformsByDetection[detectionKey(detection)] ?? [],
+        platforms: platforms,
         file: detection.file
       )
-      switch detection.macro {
+      // The attributes in the clauses of an `#if` that give the class the same JS name are one entry.
+      if let index = registered.firstIndex(where: {
+        $0.key == key && $0.macro == detection.macro && $0.scanned.jsName == scanned.jsName
+      }) {
+        let merged = Set(registered[index].scanned.platforms + platforms)
+        registered[index].scanned.platforms = platformUniverse.map(\.reported).filter(merged.contains)
+        continue
+      }
+      registered.append((key, detection.macro, scanned))
+    }
+    for (_, macro, scanned) in registered {
+      switch macro {
       case .sharedObject:
         sharedObjects.append(scanned)
       case .jsClass:
@@ -217,8 +234,15 @@ private func isRegistrable(_ detection: Detection) -> Bool {
   return detection.declarationKind == "class"
 }
 
-/// Identifies one declaration across the per-platform walks of the same tree: the source position
-/// is unique within a file, and the name guards against any position ambiguity.
-private func detectionKey(_ detection: Detection) -> String {
+/// The detections without `@JSClass` on a class that also has `@SharedObject`, which is a shared object, as the macros
+/// treat it.
+private func withoutJSClassOfSharedObjects(_ detections: [Detection]) -> [Detection] {
+  let sharedObjectKeys = Set(detections.filter { $0.macro == .sharedObject }.map(declarationKey))
+  return detections.filter { $0.macro != .jsClass || !sharedObjectKeys.contains(declarationKey($0)) }
+}
+
+/// Identifies one declaration in a file: the source position is unique within the file, and the name
+/// guards against any position ambiguity.
+private func declarationKey(_ detection: Detection) -> String {
   return "\(detection.line):\(detection.column):\(detection.name)"
 }

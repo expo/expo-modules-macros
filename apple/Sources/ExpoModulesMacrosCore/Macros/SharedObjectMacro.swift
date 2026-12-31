@@ -41,14 +41,14 @@ public struct SharedObjectMacro: MemberMacro {
       throw MacroExpansionErrorMessage("@SharedObject can only be applied to a class")
     }
     // `@ViewState` reports the conflict when both macros are present, so this macro adds nothing.
-    if classDecl.attributes.firstAttribute(named: "ViewState") != nil {
+    if classDecl.attributes.firstAttribute(named: "ViewState", activeWith: node, in: context) != nil {
       return []
     }
     if inheritsFromViewState(classDecl) {
       throw DiagnosticsError(diagnostics: [viewStateSuperclassDiagnostic(for: node)])
     }
     // `@JSClass` adds nothing to a class with this macro, so this one reports the class.
-    if let jsClassAttribute = classDecl.attributes.firstAttribute(named: "JSClass") {
+    if let jsClassAttribute = classDecl.attributes.firstAttribute(named: "JSClass", activeWith: node, in: context) {
       throw DiagnosticsError(diagnostics: [bothMacrosDiagnostic(for: jsClassAttribute)])
     }
     diagnoseNonPublicClass(
@@ -111,7 +111,8 @@ extension SharedObjectMacro: MemberAttributeMacro {
     in context: some MacroExpansionContext
   ) throws -> [AttributeSyntax] {
     if let classDecl = declaration.as(ClassDeclSyntax.self),
-      classDecl.attributes.firstAttribute(named: "ViewState") != nil || inheritsFromViewState(classDecl)
+      classDecl.attributes.firstAttribute(named: "ViewState", activeWith: node, in: context) != nil
+        || inheritsFromViewState(classDecl)
     {
       return []
     }
@@ -128,7 +129,8 @@ extension SharedObjectMacro: ExtensionMacro {
     in context: some MacroExpansionContext
   ) throws -> [ExtensionDeclSyntax] {
     if let classDecl = declaration.as(ClassDeclSyntax.self),
-      classDecl.attributes.firstAttribute(named: "ViewState") != nil || inheritsFromViewState(classDecl)
+      classDecl.attributes.firstAttribute(named: "ViewState", activeWith: node, in: context) != nil
+        || inheritsFromViewState(classDecl)
     {
       return []
     }

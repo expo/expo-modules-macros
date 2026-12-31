@@ -240,3 +240,84 @@ public final class WorkletModule {
 
 @ExpoModule("NamedWorklet", .availableInWorklets, classes: [WorkletObject.self])
 public final class NamedWorkletModule: Module, @unchecked Sendable {}
+
+// Classes whose macro is inside `#if`. The compiler expands the attribute of the active clause, but the macros get every
+// clause.
+#if os(iOS)
+@ExpoModule("ConditionalPhone")
+#else
+@ExpoModule("Conditional", classes: [ConditionalObject.self, ConditionalClass.self])
+#endif
+public final class ConditionalModule: Module, @unchecked Sendable {
+  @JS
+  public func greet() -> String {
+    return "hello"
+  }
+
+  #if os(iOS)
+  @Event("tap")
+  #else
+  @Event("click")
+  #endif
+  public var onPress: () -> Void
+}
+
+// The `@MainActor` in both clauses makes the function return a promise, and `@JSClass` in the other clause is no conflict.
+#if os(iOS)
+@MainActor
+@JSClass
+#else
+@MainActor
+@SharedObject
+#endif
+public final class ConditionalObject: SharedObject {
+  @JS
+  public func label() -> String {
+    MainActor.assertIsolated()
+    return "main"
+  }
+}
+
+#if os(iOS)
+@SharedObject
+#else
+@JSClass
+#endif
+public final class ConditionalClass {
+  @JS
+  public init(size: Int) {}
+
+  @JS
+  public func area() -> Int {
+    return 1
+  }
+}
+
+// The macros in two `#if`s, of which only one is active. Each macro must bind the members without knowing about the other.
+#if os(iOS)
+@SharedObject
+#endif
+#if os(macOS)
+@JSClass
+#endif
+public final class SeparatelyConditionalClass {
+  @JS
+  public init(size: Int) {}
+}
+
+#if os(iOS)
+@JSClass
+#endif
+#if !os(iOS)
+@SharedObject
+#endif
+public final class SeparatelyConditionalObject: SharedObject {}
+
+#if os(iOS)
+@SharedObject
+#endif
+@JSClass
+public final class PartlyConditionalClass {
+  @JS
+  public init(size: Int) {}
+}

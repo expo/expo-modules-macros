@@ -14,7 +14,9 @@ import SwiftSyntax
 /// recorded exactly when the scan targets tvOS, and conditions the configuration cannot answer make
 /// their region inactive and surface as warnings. With a `nil` configuration every clause of every
 /// `#if` is visited, so a declaration in any branch is recorded and nothing is evaluated; the
-/// per-platform aggregation in `scanPackages` builds on both walks.
+/// per-platform aggregation in `scanPackages` builds on both walks. An `#if` in the attribute list of a
+/// declaration is read the same way, so a declaration can have a detection for the same macro in more than one
+/// clause.
 final class DetectionVisitor: SyntaxVisitor {
   private let file: String
   private let converter: SourceLocationConverter
@@ -163,11 +165,8 @@ final class DetectionVisitor: SyntaxVisitor {
     kind: String,
     at node: some SyntaxProtocol
   ) {
-    for element in attributes {
-      guard let attribute = element.as(AttributeSyntax.self),
-        let macro = DetectedMacro(rawValue: attributeName(of: attribute)),
-        detectedMacros.contains(macro)
-      else {
+    for attribute in detectedAttributes(in: attributes) {
+      guard let macro = detectedMacro(of: attribute) else {
         continue
       }
       let location = converter.location(for: node.positionAfterSkippingLeadingTrivia)
@@ -184,9 +183,60 @@ final class DetectionVisitor: SyntaxVisitor {
           arguments: arguments(of: attribute),
           file: file,
           line: location.line,
-          column: location.column
+          column: location.column,
+          attributeOffset: attribute.positionAfterSkippingLeadingTrivia.utf8Offset
         )
       )
+    }
+  }
+
+  /// The attributes of the detected macros in the list, in source order. With a configuration, an `#if` gives
+  /// those of its active clause, otherwise those of every clause.
+  private func detectedAttributes(in attributes: AttributeListSyntax) -> [AttributeSyntax] {
+    return attributes.flatMap { element -> [AttributeSyntax] in
+      if let attribute = element.as(AttributeSyntax.self) {
+        return detectedMacro(of: attribute) == nil ? [] : [attribute]
+      }
+      // An `#if` that holds only other attributes isn't evaluated, so its condition gives no warning.
+      guard let ifConfig = element.as(IfConfigDeclSyntax.self),
+        flattenedAttributes(of: [element]).contains(where: { detectedMacro(of: $0) != nil })
+      else {
+        return []
+      }
+      var clauses = Array(ifConfig.clauses)
+      if let configuration {
+        let (clause, clauseDiagnostics) = evaluateIfConfigDecl(ifConfig, in: configuration)
+        diagnostics.append(contentsOf: clauseDiagnostics)
+        clauses = clause.map { [$0] } ?? []
+      }
+      return clauses.flatMap { clause -> [AttributeSyntax] in
+        guard case .attributes(let attributes) = clause.elements else {
+          return []
+        }
+        return detectedAttributes(in: attributes)
+      }
+    }
+  }
+
+  private func detectedMacro(of attribute: AttributeSyntax) -> DetectedMacro? {
+    return DetectedMacro(rawValue: attributeName(of: attribute)).flatMap { detectedMacros.contains($0) ? $0 : nil }
+  }
+}
+
+/// The attributes in the list in source order, with those of every clause of an `#if` in place of the `#if`.
+func flattenedAttributes(of attributes: AttributeListSyntax) -> [AttributeSyntax] {
+  return attributes.flatMap { element -> [AttributeSyntax] in
+    if let attribute = element.as(AttributeSyntax.self) {
+      return [attribute]
+    }
+    guard let ifConfig = element.as(IfConfigDeclSyntax.self) else {
+      return []
+    }
+    return ifConfig.clauses.flatMap { clause -> [AttributeSyntax] in
+      guard case .attributes(let attributes) = clause.elements else {
+        return []
+      }
+      return flattenedAttributes(of: attributes)
     }
   }
 }

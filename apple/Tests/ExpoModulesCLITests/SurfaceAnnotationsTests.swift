@@ -190,6 +190,155 @@ struct PlatformTests {
   }
 
   @Test
+  func `Reports a type for the platforms whose #if clause has its attribute`() throws {
+    let visitor = surface(
+      """
+      #if os(macOS)
+      @ExpoModule("Clipboard")
+      #else
+      @ExpoModule("Clipboard", views: [PasteButton.self])
+      #endif
+      public class ClipboardModule: Module {
+        @JS func read() {}
+      }
+
+      #if os(iOS)
+      @SharedObject("Phone")
+      #elseif os(macOS)
+      @SharedObject("Mac")
+      #endif
+      public class Cache: SharedObject {
+        @JS func get() {}
+        @Event var onChange: () -> Void
+      }
+
+      #if os(iOS)
+      @Union
+      #endif
+      public enum Value: String, Enumerable {
+        case a
+      }
+      """
+    )
+    // The surface doesn't report `views:`, so both clauses are the same module.
+    #expect(visitor.modules.map(\.jsName) == ["Clipboard"])
+    #expect(visitor.modules.first?.platforms == everyPlatform)
+    #expect(visitor.modules.first?.functions.first?.platforms == everyPlatform)
+
+    #expect(visitor.sharedObjects.map(\.jsName) == ["Phone", "Mac"])
+    #expect(visitor.sharedObjects.map(\.platforms) == [platforms("iOS"), platforms("macOS")])
+    #expect(visitor.sharedObjects.map(\.functions.first?.platforms) == [platforms("iOS"), platforms("macOS")])
+    #expect(visitor.sharedObjects.map(\.events.first?.platforms) == [platforms("iOS"), platforms("macOS")])
+    // On the other platforms, the class has no macro.
+    #expect(visitor.plainClasses.map(\.platforms) == [platforms("tvOS", "watchOS", "visionOS")])
+
+    #expect(visitor.unions.map(\.platforms) == [platforms("iOS")])
+    #expect(visitor.enums.map(\.platforms) == [platforms("macOS", "tvOS", "watchOS", "visionOS")])
+  }
+
+  @Test
+  func `Reads @Event inside #if, and leaves out a member whose @JS is inside #if`() throws {
+    let module = try #require(
+      surface(
+        """
+        @ExpoModule
+        final class M {
+          #if os(iOS)
+          @Event("tap")
+          #else
+          @Event("click", .inline)
+          #endif
+          var onPress: () -> Void
+
+          #if os(iOS)
+          @JS
+          #endif
+          func f() {}
+        }
+        """
+      ).modules.first
+    )
+    #expect(module.events.map(\.jsName) == ["tap", "click"])
+    #expect(module.events.map(\.platforms) == [platforms("iOS"), platforms("macOS", "tvOS", "watchOS", "visionOS")])
+    #expect(module.functions.isEmpty)
+  }
+
+  @Test
+  func `Reads the @MainActor in the clause of the macro`() {
+    let visitor = surface(
+      """
+      #if os(iOS)
+      @MainActor
+      @SharedObject("Phone")
+      #else
+      @Swift.MainActor
+      @SharedObject
+      #endif
+      public class Player: SharedObject {
+        @JS func play() {}
+      }
+
+      #if os(iOS)
+      @MainActor
+      #endif
+      @SharedObject
+      public class Recorder: SharedObject {
+        @JS func record() {}
+      }
+      """
+    )
+    #expect(visitor.sharedObjects.map(\.jsName) == ["Phone", "Player", "Recorder"])
+    #expect(visitor.sharedObjects.map(\.functions.first?.isAsync) == [true, true, false])
+  }
+
+  @Test
+  func `Reports a type once when the clauses of an #if give it the same surface`() {
+    let visitor = surface(
+      """
+      #if os(iOS)
+      @MainActor
+      @SharedObject
+      #else
+      @Swift.MainActor
+      @SharedObject("Cache", .availableInWorklets)
+      #endif
+      public class Cache: SharedObject {
+        #if os(iOS)
+        @Event
+        #else
+        @Event("change")
+        #endif
+        var onChange: () -> Void
+
+        #if os(iOS)
+        @Event("done", .inline)
+        #else
+        @Event("done", EventOptions.inline)
+        #endif
+        var onDone: () -> Void
+      }
+
+      #if os(macOS)
+      @JSClass
+      #endif
+      @SharedObject
+      public class Store: SharedObject {}
+
+      #if os(iOS)
+      @MainActor
+      @ExpoView<CardProps>
+      #else
+      @ExpoView<CardProps>("CardView")
+      #endif
+      public final class CardView: ExpoNativeView {}
+      """
+    )
+    #expect(visitor.sharedObjects.map(\.platforms) == [everyPlatform, everyPlatform])
+    #expect(visitor.sharedObjects.first?.events.map(\.platforms) == [everyPlatform, everyPlatform])
+    #expect(visitor.views.map(\.platforms) == [everyPlatform])
+  }
+
+  @Test
   func `Reports types declared in #if blocks, and their members inherit the conditions`() throws {
     let visitor = surface(
       """

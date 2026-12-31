@@ -98,12 +98,26 @@ internal func diagnoseReservedJSNames(
   }
 }
 
-/// Reports any `@JS` member nested inside an `#if` block of a class body. `@ExpoModule`,
-/// `@SharedObject`, and `@JSClass` inspect only top-level members of the class body, so a `@JS`
-/// member inside `#if` would otherwise be silently omitted from JavaScript.
+/// Reports any `@JS` member nested inside an `#if` block of a class body, and any member whose `@JS` attribute is
+/// inside an `#if` in its attribute list. `@ExpoModule`, `@SharedObject`, and `@JSClass` inspect only top-level members
+/// of the class body, and don't evaluate the condition around such an attribute, so the member would
+/// otherwise be silently omitted from JavaScript.
 internal func diagnoseJSInIfConfig(in memberBlock: MemberBlockSyntax, in context: some MacroExpansionContext) {
   for member in memberBlock.members {
     guard let ifConfig = member.decl.as(IfConfigDeclSyntax.self) else {
+      let attributes = memberAttributes(of: member.decl)
+      if attributes.firstAttribute(named: "JS") == nil,
+        let attribute = attributes.firstAttributeInAnyClause(named: "JS")
+      {
+        context.diagnose(
+          Diagnostic(
+            node: attribute,
+            message: JSInIfConfigMessage(
+              "A @JS attribute can't be inside '#if': the class macro doesn't evaluate the condition, so this member wouldn't be bound to JavaScript. Move @JS out of the '#if', and put an '#if' inside the member body instead"
+            )
+          )
+        )
+      }
       continue
     }
     for clause in ifConfig.clauses {
@@ -111,7 +125,7 @@ internal func diagnoseJSInIfConfig(in memberBlock: MemberBlockSyntax, in context
         continue
       }
       for nested in flattenedMembers(declarations) {
-        guard let attribute = memberAttributes(of: nested.decl).firstAttribute(named: "JS") else {
+        guard let attribute = memberAttributes(of: nested.decl).firstAttributeInAnyClause(named: "JS") else {
           continue
         }
         context.diagnose(
@@ -127,38 +141,78 @@ internal func diagnoseJSInIfConfig(in memberBlock: MemberBlockSyntax, in context
   }
 }
 
+/// Reports a class with `@JS` members whose class macros are in `#if` clauses with different global actors, such as
+/// `#if os(iOS) @MainActor @SharedObject #else @SharedObject #endif`. The binding of a member depends on the isolation
+/// of the class, and `@JS` checks the member without knowing which clause is active.
+internal func diagnoseConditionalGlobalActor(of classDecl: ClassDeclSyntax, in context: some MacroExpansionContext) {
+  guard let attribute = classDecl.attributes.globalActorOfSomeClassMacros(),
+    classDecl.memberBlock.members.contains(where: { memberHasJSAttribute($0.decl) })
+  else {
+    return
+  }
+  let name = attribute.attributeName.trimmedDescription
+  context.diagnose(
+    Diagnostic(
+      node: attribute,
+      message: ConditionalGlobalActorMessage(
+        "'@\(name)' applies with only some of the macros that '#if' gives class '\(classDecl.name.text)', so its @JS members can't be checked for each build. Write '@\(name)' outside the '#if', or in each clause that has a macro"
+      )
+    )
+  )
+}
+
 /// Reports each `@Event` property of a class body whose JavaScript event name an earlier `@Event`
 /// property already uses. Both properties emit under that name, so a listener can't tell which one fired.
+///
+/// An `@Event` inside an `#if` in the attribute list is compared only with the ones outside, which are in every build.
+/// Two of them may never be in the same build.
 internal func diagnoseEventNameCollisions(in memberBlock: MemberBlockSyntax, in context: some MacroExpansionContext) {
   var firstEvents: [String: TokenSyntax] = [:]
+  var firstConditionalEvents: [String: TokenSyntax] = [:]
 
   for member in memberBlock.members {
     guard let varDecl = member.decl.as(VariableDeclSyntax.self),
-      let attribute = varDecl.attributes.firstAttribute(named: "Event"),
-      let jsName = eventJSName(of: varDecl, attribute: attribute),
       let nameToken = varDecl.bindings.first?.pattern.as(IdentifierPatternSyntax.self)?.identifier
     else {
       continue
     }
-    guard let first = firstEvents[jsName] else {
-      firstEvents[jsName] = nameToken
+    if let attribute = varDecl.attributes.firstAttribute(named: "Event") {
+      guard let jsName = eventJSName(of: varDecl, attribute: attribute) else {
+        continue
+      }
+      if let first = firstEvents[jsName] ?? firstConditionalEvents[jsName] {
+        context.diagnose(eventNameCollisionDiagnostic(of: nameToken, jsName: jsName, first: first))
+      } else {
+        firstEvents[jsName] = nameToken
+      }
       continue
     }
-    context.diagnose(
-      Diagnostic(
-        node: nameToken,
-        message: EventNameCollisionMessage(
-          "The event name '\(jsName)' is already used by the earlier @Event '\(first.text)'. Both properties emit the same event, so a JavaScript listener can't tell them apart. Give one of them another name with @Event(\"...\")"
-        ),
-        notes: [
-          Note(
-            node: Syntax(first),
-            message: JSNameCollisionNote("'\(jsName)' is first used here", id: "event-name-collision-first")
-          )
-        ]
-      )
+    let jsNames = Set(
+      varDecl.attributes.attributesInAnyClause(named: "Event").compactMap { eventJSName(of: varDecl, attribute: $0) }
     )
+    for jsName in jsNames.sorted() {
+      if let first = firstEvents[jsName] {
+        context.diagnose(eventNameCollisionDiagnostic(of: nameToken, jsName: jsName, first: first))
+      } else if firstConditionalEvents[jsName] == nil {
+        firstConditionalEvents[jsName] = nameToken
+      }
+    }
   }
+}
+
+private func eventNameCollisionDiagnostic(of nameToken: TokenSyntax, jsName: String, first: TokenSyntax) -> Diagnostic {
+  return Diagnostic(
+    node: nameToken,
+    message: EventNameCollisionMessage(
+      "The event name '\(jsName)' is already used by the earlier @Event '\(first.text)'. Both properties emit the same event, so a JavaScript listener can't tell them apart. Give one of them another name with @Event(\"...\")"
+    ),
+    notes: [
+      Note(
+        node: Syntax(first),
+        message: JSNameCollisionNote("'\(jsName)' is first used here", id: "event-name-collision-first")
+      )
+    ]
+  )
 }
 
 private struct BoundMember {
@@ -217,6 +271,16 @@ private struct ReservedJSNameMessage: ExpoDiagnosticMessage {
 private struct JSInIfConfigMessage: ExpoDiagnosticMessage {
   let message: String
   let id = "js-in-if-config"
+  let severity: DiagnosticSeverity = .error
+
+  init(_ message: String) {
+    self.message = message
+  }
+}
+
+private struct ConditionalGlobalActorMessage: ExpoDiagnosticMessage {
+  let message: String
+  let id = "class-conditional-global-actor"
   let severity: DiagnosticSeverity = .error
 
   init(_ message: String) {

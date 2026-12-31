@@ -40,7 +40,7 @@ public struct ViewStateMacro: MemberMacro, MemberAttributeMacro {
     guard let classDecl = declaration.as(ClassDeclSyntax.self) else {
       throw MacroExpansionErrorMessage("@ViewState can only be applied to a class")
     }
-    if let conflict = conflictingMacroDiagnostic(on: classDecl) {
+    if let conflict = conflictingMacroDiagnostic(of: node, on: classDecl, in: context) {
       throw DiagnosticsError(diagnostics: [conflict])
     }
     guard inheritsFromViewState(classDecl) else {
@@ -67,7 +67,7 @@ public struct ViewStateMacro: MemberMacro, MemberAttributeMacro {
     in context: some MacroExpansionContext
   ) throws -> [AttributeSyntax] {
     guard let classDecl = declaration.as(ClassDeclSyntax.self),
-      conflictingMacroDiagnostic(on: classDecl) == nil,
+      conflictingMacroDiagnostic(of: node, on: classDecl, in: context) == nil,
       inheritsFromViewState(classDecl),
       classDecl.genericParameterClause == nil,
       let attribute = viewMemberAttribute(for: member, in: classDecl, viewAttribute: node)
@@ -78,7 +78,11 @@ public struct ViewStateMacro: MemberMacro, MemberAttributeMacro {
   }
 }
 
-private func conflictingMacroDiagnostic(on classDecl: ClassDeclSyntax) -> Diagnostic? {
+private func conflictingMacroDiagnostic(
+  of node: AttributeSyntax,
+  on classDecl: ClassDeclSyntax,
+  in context: some MacroExpansionContext
+) -> Diagnostic? {
   let conflicts: [(name: String, id: String, fixItID: String)] = [
     ("SharedObject", "viewstate-with-sharedobject", "viewstate-remove-sharedobject"),
     ("JSClass", "viewstate-with-jsclass", "viewstate-remove-jsclass"),
@@ -86,7 +90,7 @@ private func conflictingMacroDiagnostic(on classDecl: ClassDeclSyntax) -> Diagno
     ("ExpoModule", "viewstate-with-expomodule", "viewstate-remove-expomodule"),
   ]
   for conflict in conflicts {
-    if let attribute = classDecl.attributes.firstAttribute(named: conflict.name) {
+    if let attribute = classDecl.attributes.firstAttribute(named: conflict.name, activeWith: node, in: context) {
       let fixIt = FixIt(
         message: ViewStateFixItMessage("Remove '@\(conflict.name)'", id: conflict.fixItID),
         changes: removalChanges(of: attribute)

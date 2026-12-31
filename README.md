@@ -72,6 +72,26 @@ final class Cache: SharedObject {
 
 The author-facing documentation for each macro lives next to its declaration in `expo-modules-core`, in `ios/Core/ExpoModulesMacros.swift`. This repository holds the implementations.
 
+## Attributes inside `#if`
+
+A type can have its macro inside an `#if` in its attribute list, for example to pass `views:` only on some platforms:
+
+```swift
+#if os(macOS)
+@ExpoModule("ExpoClipboard")
+#else
+@ExpoModule("ExpoClipboard", views: [ClipboardPasteButton.self])
+#endif
+public class ClipboardModule: Module { ... }
+```
+
+The compiler expands the attribute of the active clause. The macros don't evaluate the conditions themselves, because the compiler can't tell them the result of each one, such as `canImport`. So `@JS` accepts a class that has a binding macro in any clause, and two uses of `#if` are errors:
+
+- A `@JS` attribute inside an `#if`. Put the `#if` inside the member body instead.
+- A global actor that applies with only some of the class macros, such as `@MainActor` in one of two clauses that have `@SharedObject`, on a class with `@JS` members. Write it outside the `#if`, or in each clause that has a macro. A global actor in an `#if` without a class macro isn't read.
+
+The scans use the active clause of each platform: `platforms` lists the platforms whose clause has the macro, and a class whose clauses give it different JS names has one entry for each name. A condition that a scan can't evaluate, such as `canImport` of a package, leaves the class without platforms in `scan-packages` and leaves it out of `scan-exports`, also when each clause has the macro. Write the macro outside such an `#if`.
+
 ## Sendable conformance
 
 Native code calls a module or shared object from more than one thread: a `.withAsync` variant runs on the concurrent thread pool, and events and closure arguments can be called from any thread. So the generated code needs the class to be `Sendable`. A subclass of `Module` or `SharedObject` can't be checked `Sendable`, because those base classes aren't, so `@ExpoModule` and `@SharedObject` add `extension MyModule: @unchecked Sendable {}`. `@JSClass` adds it to a root class too. The compiler doesn't check the class's mutable state then: keep state that more than one thread uses behind a lock or an actor. The macros add nothing when the class already declares `Sendable` or `@unchecked Sendable`, or inherits it. Swift warns on a subclass of a module, a shared object or a `@JSClass` class until the subclass restates `@unchecked Sendable`.
@@ -135,9 +155,10 @@ With `--symbol`, only the diagnostics inside those declarations are printed.
 
 With `--json`, `expand` prints an `ExpandResult` with its own `schemaVersion`, and the exit code is `0` also with error diagnostics, because the report holds them. Structured Expo macro diagnostics include a stable `id` field (omitted for syntax errors and untyped messages). A missing path, a file that isn't Swift, or a symbol that no file declares is a usage error (`2`) in both modes.
 
-The macros only read the syntax tree, so the expansion is what the compiler gets, with three differences:
+The macros only read the syntax tree, so the expansion is what the compiler gets, with four differences:
 
 - The names that a macro makes unique (`makeUniqueName`) can differ.
+- `expand` has no build configuration, so when a type has its macro only inside an `#if`, it expands the first clause that has a macro. It does the same for a property with `@Event` inside an `#if`. It leaves out the macros of the other clauses and their diagnostics, doesn't report a global actor that only some of the clauses have, and can warn about the same name of two events that are never in the same build.
 - The compiler passes an extension macro only the conformances that the type doesn't have yet. `expand` passes all of them, and the macros skip the ones in the inheritance clause, so the result differs only for a conformance inherited from somewhere else.
 - `@JSClass` tells a root from a subclass, and a shared object from a class that can have the macro, by the conformances that the compiler passes. `expand` passes them for every class, so it reads the classes of the expanded files instead. It treats a `@JSClass` class as a subclass when its superclass is a class in the expanded files that has `@JSClass` or `@SharedObject` or inherits from one, and reports it as a shared object when its superclass is `SharedObject`, `SharedRef`, or a class in the expanded files that has `@SharedObject` or inherits from a shared object. It finds the superclass by its name in the scope of the class, as Swift does, so two classes with the same name in different types are different classes. It shows a class whose superclass is in another file that it doesn't expand, or in another package, as a root.
 

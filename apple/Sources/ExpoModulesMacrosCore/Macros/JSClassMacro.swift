@@ -47,7 +47,7 @@ public struct JSClassMacro: MemberMacro {
       throw MacroExpansionErrorMessage("@JSClass can only be applied to a class")
     }
     // `@ViewState` and `@SharedObject` report the class when combined with `@JSClass`, so this macro adds nothing.
-    if hasViewStateAttribute(classDecl) || hasSharedObjectAttribute(classDecl) {
+    if hasConflictingMacro(classDecl, node: node, in: context) {
       return []
     }
     if inheritsFromViewState(classDecl) {
@@ -95,7 +95,7 @@ extension JSClassMacro: MemberAttributeMacro {
     in context: some MacroExpansionContext
   ) throws -> [AttributeSyntax] {
     if let classDecl = declaration.as(ClassDeclSyntax.self),
-      hasViewStateAttribute(classDecl) || hasSharedObjectAttribute(classDecl) || inheritsFromViewState(classDecl)
+      hasConflictingMacro(classDecl, node: node, in: context) || inheritsFromViewState(classDecl)
     {
       return []
     }
@@ -114,8 +114,7 @@ extension JSClassMacro: ExtensionMacro {
     // The member role reports a shared object or `ViewState` subclass. This role gets only the conformances
     // of its own declaration, so it finds one only by the name of its superclass.
     guard let classDecl = declaration.as(ClassDeclSyntax.self),
-      !hasViewStateAttribute(classDecl),
-      !hasSharedObjectAttribute(classDecl),
+      !hasConflictingMacro(classDecl, node: node, in: context),
       !inheritsFromViewState(classDecl),
       !namesSharedObjectSuperclass(classDecl, in: context)
     else {
@@ -155,12 +154,15 @@ private func namesSharedObjectSuperclass(
 /// JavaScript object, as `_native(from:)` does. So the class only declares the conformance.
 private let rootConformances = ["AnyJavaScriptClass", "JavaScriptDecodable"]
 
-private func hasSharedObjectAttribute(_ classDecl: ClassDeclSyntax) -> Bool {
-  return classDecl.attributes.firstAttribute(named: "SharedObject") != nil
-}
-
-private func hasViewStateAttribute(_ classDecl: ClassDeclSyntax) -> Bool {
-  return classDecl.attributes.firstAttribute(named: "ViewState") != nil
+/// Whether the class also has `@ViewState` or `@SharedObject`, which report it.
+private func hasConflictingMacro(
+  _ classDecl: ClassDeclSyntax,
+  node: AttributeSyntax,
+  in context: some MacroExpansionContext
+) -> Bool {
+  return ["ViewState", "SharedObject"].contains { name in
+    classDecl.attributes.firstAttribute(named: name, activeWith: node, in: context) != nil
+  }
 }
 
 /// Whether the class is the root of its JavaScript class chain. The compiler passes `AnyJavaScriptClass`
