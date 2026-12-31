@@ -1077,7 +1077,6 @@ extension TokenSyntax {
   }
 }
 
-/// True when the modifiers make a member type-level (`static` or `class`).
 // MARK: - `@Event` helpers
 
 // These are deliberate copies of `EventMacro`'s logic, which isn't `public` in the macro library. They
@@ -1497,6 +1496,7 @@ private func isUnboundStoredViewProperty(_ varDecl: VariableDeclSyntax) -> Bool 
     || (binding.typeAnnotation == nil && binding.initializer.flatMap { inferredLiteralType(of: $0.value) } == nil)
 }
 
+/// True when the modifiers make a member type-level (`static` or `class`).
 private func isTypeLevel(_ modifiers: DeclModifierListSyntax) -> Bool {
   modifiers.contains {
     $0.name.tokenKind == .keyword(.static) || $0.name.tokenKind == .keyword(.class)
