@@ -102,4 +102,4 @@ When the `scan-exports` output changes on purpose, run `swift build`, then `node
 
 ## Open questions
 
-1. **Why the scanner copies the rules.** Comments in `SurfaceVisitor.swift` give the reason that the macro target can't be imported. But `ExpoModulesCLI` depends on `ExpoModulesMacrosCore`, which holds the macro implementations ([LLP 0001](./0001-package-layout.decision.md#macro-implementations-in-a-library-target)). `SurfaceVisitor.swift` imports that module and calls `isUnconvertibleFreeFormType` from it `[observed]`. No source says if the copies are still necessary.
+1. **Why the scanner copies the rules.** `ExpoModulesCLI` depends on `ExpoModulesMacrosCore`, which holds the macro implementations ([LLP 0001](./0001-package-layout.decision.md#macro-implementations-in-a-library-target)). `SurfaceVisitor.swift` imports that module and calls `isUnconvertibleFreeFormType`, which is `public` for the scanner `[observed]`. The macro declarations in the table above are `internal` or `private`, so the scanner can't call them `[observed]`. No source says why the scanner has a copy of each of them, and not a `public` declaration that it calls.
