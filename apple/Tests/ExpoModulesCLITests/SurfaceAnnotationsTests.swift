@@ -313,7 +313,7 @@ struct PlatformTests {
         #if os(iOS)
         @Event("done", .inline)
         #else
-        @Event("done", EventOptions.inline)
+        @Event("done", [EventOptions.inline])
         #endif
         var onDone: () -> Void
       }
@@ -326,16 +326,83 @@ struct PlatformTests {
 
       #if os(iOS)
       @MainActor
-      @ExpoView<CardProps>
+      @ExpoView<CardProps<Int, String>>
       #else
-      @ExpoView<CardProps>("CardView")
+      @ExpoView<`CardProps`<Int,String>>("CardView")
       #endif
       public final class CardView: ExpoNativeView {}
+
+      #if os(iOS)
+      @ExpoModule(classes: [Cache.self, Store.self])
+      #else
+      @ExpoModule("Library", classes: [
+        Cache.self,
+        `Store`.self,
+      ], views: [CardView.self])
+      #endif
+      public class Library: Module {}
       """
     )
     #expect(visitor.sharedObjects.map(\.platforms) == [everyPlatform, everyPlatform])
     #expect(visitor.sharedObjects.first?.events.map(\.platforms) == [everyPlatform, everyPlatform])
     #expect(visitor.views.map(\.platforms) == [everyPlatform])
+    #expect(visitor.modules.map(\.platforms) == [everyPlatform])
+  }
+
+  @Test
+  func `Reports a type or an event once for each surface that the clauses of an #if give it`() {
+    let visitor = surface(
+      """
+      #if os(iOS)
+      @ExpoModule(classes: [Cache.self])
+      #else
+      @ExpoModule
+      #endif
+      public class Library: Module {}
+
+      @ExpoModule
+      public class Player: Module {
+        #if os(iOS)
+        @Event(.inline)
+        #elseif os(macOS)
+        @Event(.blocking)
+        #else
+        @Event(OtherOptions.inline)
+        #endif
+        var onChange: () -> Void
+      }
+
+      #if os(iOS)
+      @ExpoView<PhoneProps>
+      #else
+      @ExpoView<CardProps>
+      #endif
+      public final class CardView: ExpoNativeView {}
+
+      #if os(iOS)
+      @ViewProps(extending: BaseProps.self)
+      #else
+      @ViewProps
+      #endif
+      public struct CardProps {}
+      """
+    )
+    let others = platforms("macOS", "tvOS", "watchOS", "visionOS")
+    #expect(visitor.modules.map(\.name) == ["Library", "Library", "Player"])
+    #expect(visitor.modules.map { $0.classes.map(\.name) } == [["Cache"], [], []])
+    #expect(visitor.modules.map(\.platforms) == [platforms("iOS"), others, everyPlatform])
+
+    // The macro reads `inline` only from `EventOptions`.
+    let events = visitor.modules.flatMap(\.events)
+    #expect(events.map(\.dispatch) == [.inline, .blocking, .scheduled])
+    #expect(
+      events.map(\.platforms) == [platforms("iOS"), platforms("macOS"), platforms("tvOS", "watchOS", "visionOS")]
+    )
+
+    #expect(visitor.views.map(\.propsType) == ["PhoneProps", "CardProps"])
+    #expect(visitor.views.map(\.platforms) == [platforms("iOS"), others])
+    #expect(visitor.viewProps.map(\.baseLookupName) == ["BaseProps", nil])
+    #expect(visitor.viewProps.map(\.platforms) == [platforms("iOS"), others])
   }
 
   @Test
@@ -494,6 +561,68 @@ struct PlatformTests {
     #expect(shared?.functions.map(\.name) == ["newer", "inherited"])
     #expect(shared?.functions.first?.platforms.first == ExportedPlatform(name: "iOS", introduced: "17"))
     #expect(shared?.functions.last?.platforms == expected)
+  }
+
+  @Test
+  func `Reads @available in an #if on the platforms whose clause is active`() throws {
+    let visitor = surface(
+      """
+      #if os(iOS)
+      @available(iOS 17, macOS 14, *)
+      @SharedObject("Phone")
+      #else
+      #if os(tvOS)
+      @available(*, unavailable)
+      #endif
+      @SharedObject
+      #endif
+      public class Player: SharedObject {
+        #if os(iOS)
+        @available(iOS 18, *)
+        #elseif os(macOS)
+        @available(*, deprecated, message: "Use play.")
+        #else
+        @available(watchOS, unavailable)
+        #endif
+        @JS func start() {}
+
+        @JS func play() {}
+      }
+
+      #if canImport(SomeVendoredSDK)
+      @available(*, unavailable)
+      #endif
+      @Record
+      public struct Options {
+        var volume: Int
+      }
+      """
+    )
+    #expect(visitor.sharedObjects.map(\.jsName) == ["Phone", "Player"])
+    #expect(
+      visitor.sharedObjects.map(\.platforms) == [
+        [ExportedPlatform(name: "iOS", introduced: "17")],
+        platforms("macOS", "watchOS", "visionOS"),
+      ]
+    )
+
+    let start = visitor.sharedObjects.map { $0.functions.first { $0.name == "start" }?.platforms }
+    #expect(
+      start == [
+        [ExportedPlatform(name: "iOS", introduced: "18")],
+        [
+          ExportedPlatform(name: "macOS", introduced: nil, deprecated: ExportedDeprecation(message: "Use play.")),
+          ExportedPlatform(name: "visionOS", introduced: nil),
+        ],
+      ]
+    )
+
+    // The attributes in the clause of the class apply to its members too.
+    let play = visitor.sharedObjects.map { $0.functions.first { $0.name == "play" }?.platforms }
+    #expect(play == visitor.sharedObjects.map(\.platforms))
+
+    // A condition that the scan can't answer makes its clause inactive.
+    #expect(visitor.records.map(\.platforms) == [everyPlatform])
   }
 }
 

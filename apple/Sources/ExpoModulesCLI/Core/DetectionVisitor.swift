@@ -15,8 +15,8 @@ import SwiftSyntax
 /// their region inactive and surface as warnings. With a `nil` configuration every clause of every
 /// `#if` is visited, so a declaration in any branch is recorded and nothing is evaluated; the
 /// per-platform aggregation in `scanPackages` builds on both walks. An `#if` in the attribute list of a
-/// declaration is read the same way, so a declaration can have a detection for the same macro in more than one
-/// clause.
+/// declaration is read the same way, also for the `@available` attributes that it holds, so a declaration can
+/// have a detection for the same macro in more than one clause.
 final class DetectionVisitor: SyntaxVisitor {
   private let file: String
   private let converter: SourceLocationConverter
@@ -65,7 +65,7 @@ final class DetectionVisitor: SyntaxVisitor {
   }
 
   override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
-    if isTopLevel(node), isAvailable(node) {
+    if isTopLevel(node) {
       record(attributes: node.attributes, modifiers: node.modifiers, name: node.name.text, kind: "class", at: node)
     }
     // Members live in the type body; we never report them, so there's no reason to descend.
@@ -73,7 +73,7 @@ final class DetectionVisitor: SyntaxVisitor {
   }
 
   override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
-    if isTopLevel(node), isAvailable(node) {
+    if isTopLevel(node) {
       record(attributes: node.attributes, modifiers: node.modifiers, name: node.name.text, kind: "struct", at: node)
     }
     return .skipChildren
@@ -118,13 +118,6 @@ final class DetectionVisitor: SyntaxVisitor {
     .skipChildren
   }
 
-  private func isAvailable(_ node: some SyntaxProtocol) -> Bool {
-    guard let configuration else {
-      return true
-    }
-    return !Availability(of: node).isUnavailable(on: configuration.platform)
-  }
-
   /// True when the declaration sits at file scope: its parent chain reaches the source file through
   /// only code-block items and `#if` structure. Members of a type are nested in a
   /// `MemberBlockItemSyntax` instead, so they don't match. The `#if` wrappers are allowed because a
@@ -156,8 +149,9 @@ final class DetectionVisitor: SyntaxVisitor {
     return false
   }
 
-  /// Emits one detection per recognized Expo attribute on the declaration. A declaration can in
-  /// principle carry more than one (uncommon), so each is recorded independently.
+  /// Emits one detection per recognized Expo attribute on the declaration, unless an `@available` attribute makes
+  /// the declaration unavailable on the platform of the configuration. A declaration can in principle carry more
+  /// than one (uncommon), so each is recorded independently.
   private func record(
     attributes: AttributeListSyntax,
     modifiers: DeclModifierListSyntax,
@@ -165,7 +159,15 @@ final class DetectionVisitor: SyntaxVisitor {
     kind: String,
     at node: some SyntaxProtocol
   ) {
-    for attribute in detectedAttributes(in: attributes) {
+    // A declaration without a detected macro isn't reported, so its conditions give no warning.
+    guard flattenedAttributes(of: attributes).contains(where: { detectedMacro(of: $0) != nil }) else {
+      return
+    }
+    let activeAttributes = activeAttributes(in: attributes)
+    if let configuration, Availability(own: activeAttributes).isUnavailable(on: configuration.platform) {
+      return
+    }
+    for attribute in activeAttributes {
       guard let macro = detectedMacro(of: attribute) else {
         continue
       }
@@ -190,16 +192,20 @@ final class DetectionVisitor: SyntaxVisitor {
     }
   }
 
-  /// The attributes of the detected macros in the list, in source order. With a configuration, an `#if` gives
-  /// those of its active clause, otherwise those of every clause.
-  private func detectedAttributes(in attributes: AttributeListSyntax) -> [AttributeSyntax] {
+  /// The attributes in the list that the scan reads, in source order: those of the detected macros, and those that
+  /// make the declaration unavailable on a platform. With a configuration, an `#if` gives those of its active
+  /// clause, otherwise those of every clause.
+  private func activeAttributes(in attributes: AttributeListSyntax) -> [AttributeSyntax] {
+    let isRead = { (attribute: AttributeSyntax) in
+      self.detectedMacro(of: attribute) != nil || Availability(own: [attribute]).isUnavailableOnSomePlatform
+    }
     return attributes.flatMap { element -> [AttributeSyntax] in
       if let attribute = element.as(AttributeSyntax.self) {
-        return detectedMacro(of: attribute) == nil ? [] : [attribute]
+        return isRead(attribute) ? [attribute] : []
       }
       // An `#if` that holds only other attributes isn't evaluated, so its condition gives no warning.
       guard let ifConfig = element.as(IfConfigDeclSyntax.self),
-        flattenedAttributes(of: [element]).contains(where: { detectedMacro(of: $0) != nil })
+        flattenedAttributes(of: [element]).contains(where: isRead)
       else {
         return []
       }
@@ -213,7 +219,7 @@ final class DetectionVisitor: SyntaxVisitor {
         guard case .attributes(let attributes) = clause.elements else {
           return []
         }
-        return detectedAttributes(in: attributes)
+        return activeAttributes(in: attributes)
       }
     }
   }

@@ -88,9 +88,14 @@ public class ClipboardModule: Module { ... }
 The compiler expands the attribute of the active clause. The macros don't evaluate the conditions themselves, because the compiler can't tell them the result of each one, such as `canImport`. So `@JS` accepts a class that has a binding macro in any clause, and two uses of `#if` are errors:
 
 - A `@JS` attribute inside an `#if`. Put the `#if` inside the member body instead.
-- A global actor that applies with only some of the class macros, such as `@MainActor` in one of two clauses that have `@SharedObject`, on a class with `@JS` members. Write it outside the `#if`, or in each clause that has a macro. A global actor in an `#if` without a class macro isn't read.
+- On an `@ExpoModule`, `@SharedObject` or `@JSClass` class with `@JS` members, a global actor that applies with only some of the class macros, such as `@MainActor` in one of two clauses that have `@SharedObject`. Write it outside the `#if`, or in each clause that has a macro. A global actor in an `#if` without a class macro isn't read.
 
-The scans use the active clause of each platform: `platforms` lists the platforms whose clause has the macro, and a class whose clauses give it different JS names has one entry for each name. A condition that a scan can't evaluate, such as `canImport` of a package, leaves the class without platforms in `scan-packages` and leaves it out of `scan-exports`, also when each clause has the macro. Write the macro outside such an `#if`.
+The scans use the active clause of each platform: `platforms` lists the platforms whose clause has the macro, and an `@available` in an `#if` applies only on the platforms of its clause. A type can have more than one entry, each with its own platforms:
+
+- In `scan-packages`, one for each different macro or JS name that the clauses give it.
+- In `scan-exports`, one for each different macro, JS name, `classes:` list, props or state type of a view, `extending:` type of `@ViewProps`, or `@MainActor` of a shared object. An `@Event` has one for each different JS name or option. Clauses that write the same values differently, or that differ only in what the surface doesn't report, such as `views:`, give one entry.
+
+A condition that a scan can't evaluate, such as `canImport` of a package, leaves the class without platforms in `scan-packages` and leaves it out of `scan-exports`, also when each clause has the macro. Write the macro outside such an `#if`. The scans also ignore an `@available` inside such an `#if`.
 
 ## Sendable conformance
 

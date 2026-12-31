@@ -20,9 +20,9 @@ import SwiftSyntax
 /// not reported. An `@Event` expands on its own declaration, and the compiler reads enum cases itself.
 ///
 /// `#if` in the attribute list of a type or an `@Event` member is read too: each platform has the attributes of its
-/// active clause. When the clauses give a type a different macro or JS name, the type is reported once for each, with
-/// its platforms (see `attributeVariants(of:name:platforms:)`). A `@JS` attribute in an `#if` is an error in the macros,
-/// so such a member isn't reported.
+/// active clause. When the clauses give a type or an event a different surface (see `surfaceKey(of:name:)`), it is
+/// reported once for each, with its platforms (see `attributeVariants(of:name:platforms:)`). A `@JS` attribute in an
+/// `#if` is an error in the macros, so such a member isn't reported.
 final class SurfaceVisitor: SyntaxVisitor {
   private let file: String
   private var platformResolver: PlatformResolver
@@ -199,7 +199,7 @@ final class SurfaceVisitor: SyntaxVisitor {
     guard attributes.contains(where: { $0.is(IfConfigDeclSyntax.self) }) else {
       return [(attributes, platforms)]
     }
-    var variants: [(key: [String], attributes: AttributeListSyntax, platforms: [ExportedPlatform])] = []
+    var variants: [(key: [[String]], attributes: AttributeListSyntax, platforms: [ExportedPlatform])] = []
     for platform in platforms {
       let active = withoutUnrelatedGlobalActors(platformResolver.activeAttributes(in: attributes, on: platform))
       let key = surfaceKey(of: active, name: name)
@@ -1730,40 +1730,44 @@ private func enclosingClauses(of attribute: AttributeSyntax) -> Set<SyntaxIdenti
   return Set(ancestors.filter { $0.is(IfConfigClauseSyntax.self) }.map(\.id))
 }
 
-/// What the surface reads from the active attributes of a declaration named `name`: each macro with its JS name, its
-/// generic arguments and the other arguments that the surface reports, and the `@MainActor` of a shared object. The
-/// `views:` list and the options of a class macro aren't reported, so attributes that differ only in them have the same
-/// key.
-private func surfaceKey(of attributes: [AttributeSyntax], name: String) -> [String] {
-  var key: [String] = []
+/// What the surface reads from the active attributes of a declaration named `name`: each macro with the values that
+/// the surface takes from its arguments, and the `@MainActor` of a shared object. The key holds the values and not the
+/// source text, so attributes that write the same surface differently have the same key. The surface doesn't report the
+/// `views:` list and the options of a class macro, so the key leaves them out.
+private func surfaceKey(of attributes: [AttributeSyntax], name: String) -> [[String]] {
   let isSharedObject = attributes.contains { attributeName(of: $0) == DetectedMacro.sharedObject.rawValue }
-  for attribute in attributes {
+  var key = attributes.compactMap { attribute -> [String]? in
     // `@JSClass` adds nothing to a class with `@SharedObject`.
     guard let macro = DetectedMacro(rawValue: attributeName(of: attribute)), macro != .jsClass || !isSharedObject else {
-      continue
+      return nil
     }
-    let jsName = stringArgument(of: attribute) ?? (macro == .event ? defaultEventName(for: name) : name)
-    let generics = genericArgumentTypes(of: attribute).map(\.trimmedDescription)
-    let arguments = (attribute.arguments?.as(LabeledExprListSyntax.self) ?? []).filter { argument in
-      if let label = argument.label?.text {
-        return label != "views"
-      }
-      return macro == .event && !argument.expression.is(StringLiteralExprSyntax.self)
-    }
-    key.append(macro.rawValue)
-    key.append(jsName)
-    key += generics
-    key += arguments.map { argument in
-      // `.inline` and `EventOptions.inline` are the same option.
-      let option = argument.expression.as(MemberAccessExprSyntax.self).map { ".\($0.declName.baseName.text)" }
-      return argument.label.map { "\($0.text): \(argument.expression.trimmedDescription)" }
-        ?? option ?? argument.expression.trimmedDescription
+    let jsName = stringArgument(of: attribute)
+    switch macro {
+    case .expoModule:
+      return [macro.rawValue, jsName ?? name] + classListArgument(of: attribute, label: "classes")
+    case .sharedObject, .jsClass:
+      return [macro.rawValue, jsName ?? name]
+    case .expoView:
+      return [macro.rawValue, jsName ?? name] + genericArgumentTypes(of: attribute).map(spellingWithoutTrivia(of:))
+    case .viewProps:
+      return [macro.rawValue] + [extendedPropsType(of: attribute)].compactMap(\.self)
+    case .event:
+      let options = ["inline", "blocking"].filter { hasOption(attribute, named: $0, optionType: "EventOptions") }
+      return [macro.rawValue, jsName ?? defaultEventName(for: name)] + options
+    case .js, .record, .union, .viewState:
+      return [macro.rawValue]
     }
   }
   if isSharedObject, attributes.contains(where: { isMainActorAttribute(.attribute($0)) }) {
-    key.append("MainActor")
+    key.append(["MainActor"])
   }
   return key
+}
+
+/// The source text of a type without its whitespace, comments and backticks, so two spellings of the same type that
+/// differ only in them are equal.
+private func spellingWithoutTrivia(of type: TypeSyntax) -> String {
+  return type.tokens(viewMode: .sourceAccurate).map { $0.text.filter { $0 != "`" } }.joined(separator: " ")
 }
 
 /// The type names in an attribute's `label: [A.self, B.self]` argument, in source order. A qualified

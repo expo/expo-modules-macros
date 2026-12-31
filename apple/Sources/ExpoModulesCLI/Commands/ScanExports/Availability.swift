@@ -21,6 +21,7 @@ private let availabilityPlatformNames: [String: String] = [
 /// less those an `@available` attribute on it or on an enclosing type makes unavailable. The `#if`
 /// regions are evaluated once per platform for the whole file using three-valued logic. Each
 /// platform also carries the deprecation the declaration's own `@available` attributes give it there.
+/// An `@available` in an `#if` in the attribute list applies on the platforms whose clause is active.
 ///
 /// A condition the scan cannot answer (`#if DEBUG`, `targetEnvironment`, a non-SDK `canImport`)
 /// makes its `#if` block inactive on every platform, so a declaration under one is built nowhere.
@@ -37,9 +38,16 @@ struct PlatformResolver {
 
   /// The platforms that build `node`, in `applePlatforms` order. Empty when none does.
   func platforms(of node: some SyntaxProtocol) -> [ExportedPlatform] {
-    let availability = Availability(of: node)
+    let attributes = AvailabilityAttributes(of: node)
     return activeClausesByPlatform.compactMap { platform, activeClauses in
-      guard isActive(node, in: activeClauses), !availability.isUnavailable(on: platform) else {
+      guard isActive(node, in: activeClauses) else {
+        return nil
+      }
+      let availability = Availability(
+        own: attributes.own.filter { isActive($0, in: activeClauses) },
+        enclosing: attributes.enclosing.filter { isActive($0, in: activeClauses) }
+      )
+      guard !availability.isUnavailable(on: platform) else {
         return nil
       }
       return ExportedPlatform(
@@ -118,7 +126,42 @@ private final class ActiveIfConfigCollector: SyntaxVisitor {
   }
 }
 
-/// What the `@available` attributes on a declaration and its enclosing declarations say. A member
+/// The `@available` attributes that can apply to a declaration, also those in any clause of an `#if` in an
+/// attribute list.
+private struct AvailabilityAttributes {
+  /// The attributes of the declaration itself.
+  private(set) var own: [AttributeSyntax] = []
+  /// The attributes of the declarations around it.
+  private(set) var enclosing: [AttributeSyntax] = []
+
+  init(of node: some SyntaxProtocol) {
+    own = Self.attributes(of: Syntax(node))
+    var current = node.parent
+    while let ancestor = current {
+      enclosing += Self.attributes(of: ancestor)
+      current = ancestor.parent
+    }
+  }
+
+  private static func attributes(of node: Syntax) -> [AttributeSyntax] {
+    guard let attributes = node.asProtocol(WithAttributesSyntax.self)?.attributes else {
+      return []
+    }
+    return flattenedAttributes(of: attributes).filter { availabilityArguments(of: $0) != nil }
+  }
+}
+
+/// The arguments of an `@available` attribute, or `nil` for another attribute.
+private func availabilityArguments(of attribute: AttributeSyntax) -> AvailabilityArgumentListSyntax? {
+  guard attribute.attributeName.trimmedDescription == "available",
+    case .availability(let arguments) = attribute.arguments
+  else {
+    return nil
+  }
+  return arguments
+}
+
+/// What the active `@available` attributes on a declaration and its enclosing declarations say. A member
 /// cannot be more available than the type it is declared in, so the attributes combine: a platform
 /// any of them makes unavailable is unavailable, and the latest introduced version wins.
 /// Deprecations are read from the declaration's own attributes only.
@@ -131,23 +174,20 @@ struct Availability {
   /// The deprecations from attributes that name a platform.
   private var deprecated: [String: ExportedDeprecation] = [:]
 
-  init(of node: some SyntaxProtocol) {
-    var current: Syntax? = Syntax(node)
-    var isOwn = true
-    while let decl = current {
-      if let attributes = decl.asProtocol(WithAttributesSyntax.self)?.attributes {
-        for element in attributes {
-          if let attribute = element.as(AttributeSyntax.self),
-            attribute.attributeName.trimmedDescription == "available",
-            case .availability(let arguments) = attribute.arguments
-          {
-            read(arguments, readsDeprecation: isOwn)
-          }
-        }
-      }
-      isOwn = false
-      current = decl.parent
+  /// Reads the attributes that are `@available`, and ignores the others. `own` holds the attributes of the
+  /// declaration, and `enclosing` those of the declarations around it.
+  init(own: [AttributeSyntax], enclosing: [AttributeSyntax] = []) {
+    for arguments in own.compactMap(availabilityArguments(of:)) {
+      read(arguments, readsDeprecation: true)
     }
+    for arguments in enclosing.compactMap(availabilityArguments(of:)) {
+      read(arguments, readsDeprecation: false)
+    }
+  }
+
+  /// True when the attributes make the declaration unavailable on at least one platform.
+  var isUnavailableOnSomePlatform: Bool {
+    return isUnavailableEverywhere || !unavailable.isEmpty
   }
 
   func isUnavailable(on platform: String) -> Bool {
