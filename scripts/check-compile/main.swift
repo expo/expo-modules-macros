@@ -561,6 +561,9 @@ func checkRecords() throws -> [String] {
 
   let ownershipRecord = try roundTrip(OwnershipInitRecord(name: "borrowed"), in: runtime)
   expect(ownershipRecord.name, "borrowed", "OwnershipInitRecord.name roundTrip")
+
+  expect(try roundTrip(EmptyRecord(), in: runtime).toDictionary().isEmpty, true, "EmptyRecord.toDictionary")
+  expect(try roundTrip(EmptyRecordClass(), in: runtime).toDictionary().isEmpty, true, "EmptyRecordClass.toDictionary")
   return failures
 }
 

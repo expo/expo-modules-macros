@@ -905,8 +905,7 @@ struct RecordMacroTests {
           }
 
           nonisolated public func toDictionary(appContext: AppContext? = nil) -> [String: Any] {
-            var dictionary: [String: Any] = [:]
-            return dictionary
+            return [:]
           }
 
           @JavaScriptActor

@@ -583,8 +583,16 @@ private func jsObjectReadLines(
   return lines
 }
 
-/// `toDictionary(appContext:)`, which puts each property into a `[String: Any]` as it is.
+/// `toDictionary(appContext:)`, which puts each property into a `[String: Any]` as it is. An empty
+/// record returns an empty literal, because the compiler warns about a `var` that nothing mutates.
 private func toDictionaryMethod(properties: [RecordProperty]) -> DeclSyntax {
+  guard !properties.isEmpty else {
+    return """
+      nonisolated public func toDictionary(appContext: AppContext? = nil) -> [String: Any] {
+        return [:]
+      }
+      """
+  }
   var lines = ["  var dictionary: [String: Any] = [:]"]
   for property in properties {
     lines.append("  dictionary[\(swiftStringLiteral(property.key))] = self.\(property.name)")
