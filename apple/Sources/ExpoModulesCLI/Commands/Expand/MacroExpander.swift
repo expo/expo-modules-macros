@@ -421,6 +421,7 @@ private final class SyntaxNodes {
   var nodes: [Syntax] = []
 }
 
+// @ref LLP 0002#attributes-inside-if -- The macros and the scans read such an `#if` in another way
 /// Rewrites the macro attributes so that `SwiftSyntaxMacroExpansion` dispatches them, and returns a map back to the
 /// original UTF-8 offsets:
 ///

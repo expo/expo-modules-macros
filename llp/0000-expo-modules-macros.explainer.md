@@ -25,7 +25,7 @@ Other packages rely on parts of all four. See [LLP 0005](./0005-contracts-with-o
 
 ## Provenance
 
-The documents LLP 0001 to LLP 0006 hold text from `AGENTS.md` at commit `278c8b7`, from `README.md` and from the comments in the files that they name `[observed]`. They add no rationale that those sources don't state.
+The documents LLP 0001 to LLP 0006 hold text from `AGENTS.md` at commit `278c8b7`, from `README.md` and from the comments in the files that they name `[observed]`. The section LLP 0002#attributes-inside-if holds text from `AGENTS.md` at commit `3c38443`. They add no rationale that those sources don't state.
 
 ## How this directory works
 

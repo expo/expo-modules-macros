@@ -187,6 +187,7 @@ final class SurfaceVisitor: SyntaxVisitor {
     }
   }
 
+  // @ref LLP 0002#attributes-inside-if -- The macros and `expand` read such an `#if` in another way
   /// The active attributes of a declaration on each of `platforms`. The platforms whose attributes give the
   /// surface the same result are one variant, so a declaration without an `#if` in its attribute list has one. There
   /// is no variant when no platform builds the declaration. `name` is the declared name, the default of a JS name.

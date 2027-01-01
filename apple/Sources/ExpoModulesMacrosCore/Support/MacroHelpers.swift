@@ -793,7 +793,6 @@ internal func isMainActorAttribute(_ element: AttributeListSyntax.Element) -> Bo
   return name == "MainActor" || name == "Swift.MainActor"
 }
 
-// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True when `classDecl` is a `@SharedObject` class whose declaration carries `@MainActor`.
 internal func isMainActorSharedObjectClass(_ classDecl: ClassDeclSyntax) -> Bool {
   guard classDecl.attributes.firstAttributeInAnyClause(named: "SharedObject") != nil else {
@@ -958,6 +957,7 @@ extension AttributeListSyntax {
     return nil
   }
 
+  // @ref LLP 0002#attributes-inside-if -- The scans and `expand` read such an `#if` in another way
   /// The first attribute with the given name, also inside an `#if` in the list.
   ///
   /// The compiler expands a macro only from the active clause, but the type that it passes to the macro, and to
@@ -997,6 +997,7 @@ extension AttributeListSyntax {
     }?.attribute
   }
 
+  // @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
   /// The global actor attributes of a class that apply whenever one of its class macros does. An attribute in an `#if`
   /// counts only when each class macro has the same global actor in the clauses around it. So `@MainActor` counts in
   /// `#if os(iOS) @MainActor @SharedObject #endif`, but not in `#if os(iOS) @MainActor #endif @SharedObject`.

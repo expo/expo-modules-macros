@@ -57,7 +57,8 @@ Each macro declaration in the table has a `@ref` to this section. The macro file
 | `SpecifiedType` | `Support/MacroHelpers.swift` | `withoutSpecifiers` | `Commands/ScanExports/SurfaceVisitor.swift` |
 | `ThrowingKind` | `Support/MacroHelpers.swift` | `isThrowingClause` | `Commands/ScanExports/TypeNode.swift` |
 | `isMainActorAttribute` | `Support/MacroHelpers.swift` | `isMainActorAttribute` | `Commands/ScanExports/SurfaceVisitor.swift` |
-| `isMainActorSharedObjectClass`, `isMainActorSharedObjectFunction`, `isMainActorSharedObjectInitializer` | `Support/MacroHelpers.swift` | `isMainActorSharedObjectClass`, `isMainActorSharedObjectFunction`, `isMainActorSharedObjectInitializer` | `Commands/ScanExports/SurfaceVisitor.swift` |
+| `isMainActorSharedObjectFunction`, `isMainActorSharedObjectInitializer` | `Support/MacroHelpers.swift` | `isMainActorSharedObjectFunction`, `isMainActorSharedObjectInitializer` | `Commands/ScanExports/SurfaceVisitor.swift` |
+| `globalActorsOfClass` | `Support/MacroHelpers.swift` | `withoutUnrelatedGlobalActors` | `Commands/ScanExports/SurfaceVisitor.swift` |
 | `firstFunctionType`, `containsFunctionType` | `Support/ClosureArguments.swift` | `containsFunctionType` | `Commands/ScanExports/SurfaceVisitor.swift` |
 | `storedViewPropertyProblem` | `Support/ViewMembers.swift` | `isUnboundStoredViewProperty` | `Commands/ScanExports/SurfaceVisitor.swift` |
 | `nonJavaScriptActorGlobalActorAttribute` | `Support/ViewMembers.swift` | `hasNonJavaScriptActorGlobalActor` | `Commands/ScanExports/SurfaceVisitor.swift` |
@@ -93,6 +94,40 @@ The compiler passes a macro only the conformances that a type doesn't have yet. 
 `expand` runs the macros in process and passes every conformance. So it sets `ExpandHints` (`ExpoModulesMacrosCore/Support/ExpandHints.swift`) from all the files that it expands, and `@JSClass` reads the hints. They are `nil` in the compiler and in the expansion tests.
 
 Keep `expandHints(in:)` (`Commands/Expand/MacroExpander.swift`) in step with the macros that give a class a JavaScript class. `scripts/check-compile/JSClassErrors.swift` checks with the compiler that `@JSClass` reports a class below a shared object.
+
+## Attributes inside `#if`
+
+A type can have its macro inside an `#if` in its attribute list. [`README.md`](../README.md#attributes-inside-if) says what the macros and the scans do with such a type. The macros, the scans and `expand` each read the `#if` in another way.
+
+### The macros
+
+The compiler expands a macro only from the active clause. But the declaration and the lexical context that the macros get hold every clause.
+
+The macros don't evaluate the conditions. The build configuration of a macro context has no answer for some of them, such as `canImport`, and `expand` has no build configuration at all. So the macros read the attributes of a type with the helpers in `Support/MacroHelpers.swift` that cover `#if`:
+
+- `firstAttributeInAnyClause(named:)`, when `@JS` or `@Event` looks for the macro of its class. A match in any clause counts. Don't read the arguments of the result, because another clause can have the active attribute.
+- `firstAttribute(named:activeWith:in:)`, when a class macro looks for a conflicting one. It returns only an attribute that is active whenever the class macro is. Without this limit, a macro that adds nothing because of a conflicting attribute could leave the class without bindings and without an error.
+- `globalActorsOfClass()`, for the isolation. A global actor in an `#if` counts only when each class macro has the same global actor in the clauses around it.
+
+The macros report two uses of `#if` as errors:
+
+- A `@JS` attribute inside an `#if` (`diagnoseJSInIfConfig`). The class macros don't evaluate the condition around the attribute, so without the error the member would be omitted from JavaScript.
+- On an `@ExpoModule`, `@SharedObject` or `@JSClass` class with `@JS` members, a global actor that applies with only some of the class macros (`diagnoseConditionalGlobalActor`). The binding of a member depends on the isolation of the class, and `@JS` checks the member without knowing which clause is active.
+
+### The scans
+
+The scans evaluate the clauses for each platform.
+
+- `scan-packages` walks each file once for each platform, and once without a build configuration. A platform walk reads the attributes of the active clause, and the other walk reads those of every clause (`activeAttributes(in:)` in `Core/DetectionVisitor.swift`). So a declaration can have a detection for the same macro in more than one clause. The `platforms` of a class are the platforms whose walk reached its attribute.
+- `scan-exports` gives each platform the attributes of its active clause. When the clauses give a type or an `@Event` a different surface, it reports the type or the event once for each, with its platforms (`attributeVariants(of:name:platforms:)` in `Commands/ScanExports/SurfaceVisitor.swift`). It leaves out the global actors that the macro doesn't read (`withoutUnrelatedGlobalActors`, a pair in [Mirrored declarations](#mirrored-declarations)).
+
+### `expand`
+
+`expand` has no build configuration, and swift-syntax doesn't expand a macro inside an `#if`. So `expand` replaces the first `#if` with a macro in the attribute list of a type with the attributes of its first clause that has a macro (`MacroAttributeRewriter` in `Commands/Expand/MacroExpander.swift`). It does the same for an `#if` with `@Event` in the attribute list of a property. A list with a macro outside the `#if` stays as it is. [`README.md`](../README.md#expand) lists how the result differs from what the compiler gets.
+
+### Tests
+
+The expansion tests can't cover a class macro inside an `#if`, because swift-syntax doesn't expand it. Check such a class macro with the fixtures in `scripts/check-compile`. `ConditionalAttributeErrors.swift` holds the uses of `#if` in an attribute list that must fail to type-check.
 
 ## Checked-in scan surface
 

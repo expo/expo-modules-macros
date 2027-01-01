@@ -195,6 +195,7 @@ final class DetectionVisitor: SyntaxVisitor {
     }
   }
 
+  // @ref LLP 0002#attributes-inside-if -- The macros and `expand` read such an `#if` in another way
   /// The attributes in the list that the scan reads, in source order: those of the detected macros, and those that
   /// make the declaration unavailable on the platform of the configuration. With a configuration, an `#if` gives
   /// those of its active clause, otherwise those of every clause.
