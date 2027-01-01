@@ -63,8 +63,8 @@ import SwiftSyntaxMacros
 /// map to the same React Native event type (`onTap` and `tap` are both `topTap`), and no prop can be
 /// named `key` or `ref`, which React keeps for itself. An event's name can't be one that React Native
 /// uses for a bubbling event, such as `onPress` or `onChange`: core registers view events as direct
-/// events, and an event type can't be both. The names that only React Native for macOS uses, such as
-/// `onKeyDown`, are errors on every platform.
+/// events, and an event type can't be both. The names that React Native uses on macOS and not on iOS,
+/// such as `onKeyDown`, are errors on every platform.
 ///
 /// The extension that conforms the type to `AnyViewProps` adds:
 ///
@@ -533,8 +533,8 @@ private let bubblingEventTypes: Set<String> = [
 ]
 
 // @ref LLP 0007#macos-names-on-every-platform -- Reported in a build for iOS too, where the names work
-/// The bubbling event types that only React Native for macOS has (`bubblingEventTypes` in its
-/// `BaseViewConfig.macos.js`, and `topAuxClick` in its `BaseViewConfig.ios.js`).
+/// The bubbling event types that React Native has on macOS and not on iOS (`bubblingEventTypes` in the
+/// `BaseViewConfig.macos.js` of React Native for macOS, and `topAuxClick` in its `BaseViewConfig.ios.js`).
 private let macOSBubblingEventTypes: Set<String> = ["topAuxClick", "topKeyDown", "topKeyUp"]
 
 /// The event type that React Native registers for a view event, as `RCTNormalizeInputEventName` makes it: `onTap` and
