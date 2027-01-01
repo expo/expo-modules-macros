@@ -41,6 +41,7 @@ Each macro declaration in the table has a `@ref` to this section. The macro file
 | `isVoidReturn` | `Macros/EventMacro.swift` | `isVoidEventReturn` | `Commands/ScanExports/SurfaceVisitor.swift` |
 | `isVoidType` | `Macros/JSMacro.swift` | `isVoidType` | `Commands/ScanExports/TypeNode.swift` |
 | `runsOnJavaScriptThread` | `Macros/JSMacro.swift` | `runsOnJavaScriptThread` | `Commands/ScanExports/SurfaceVisitor.swift` |
+| `hasConflictingMacro` | `Macros/JSClassMacro.swift` | `withoutJSClassOfSharedObjects` | `Commands/ScanPackages/ScanPackages.swift` |
 | `jsNameArgument` | `Support/MacroHelpers.swift` | `stringArgument` | `Core/DetectionVisitor.swift` |
 | `macrosModuleName`, `expoAttributeName` | `Support/MacroHelpers.swift` | `macrosModuleName`, `attributeName` | `Core/DetectionVisitor.swift` |
 | `firstAttribute` | `Support/MacroHelpers.swift` | `firstAttribute` | `Commands/ScanExports/SurfaceVisitor.swift` |
@@ -70,6 +71,7 @@ A pair is in the table for one of these reasons `[observed]`:
 - The comment of the scanner declaration, or the comment above its group, names the macro declaration, the macro, or the code that the macro generates.
 - The two declarations have the same name, and they make the same checks or hold the same value.
 - The scanner declarations `attributeName`, `hasNonJavaScriptActorGlobalActor` and `symbolArgument` have another name than the macro declarations `expoAttributeName`, `nonJavaScriptActorGlobalActorAttribute` and `symbolKey`, and no comment names those. The two declarations of each pair make the same checks.
+- The scanner declaration `withoutJSClassOfSharedObjects` follows one rule of the macro declaration `hasConflictingMacro`: `@JSClass` adds nothing to a class that also has `@SharedObject`. Its comment says "as the macros treat it" and names no macro declaration. The two declarations don't make the same checks. `hasConflictingMacro` also reads `@ViewState`, and it reads only the attributes that are active whenever the `@JSClass` attribute is. `withoutJSClassOfSharedObjects` reads the detections of one platform walk.
 
 The table holds only the rules that have a declaration on each side. Other scanner code follows a macro rule that has no declaration of its own, for example which members a macro rejects. The comment at that code says so. The table can also lack a pair that no comment names.
 
