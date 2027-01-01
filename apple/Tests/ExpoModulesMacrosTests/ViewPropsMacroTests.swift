@@ -4032,6 +4032,47 @@ struct ViewPropsMacroTests {
   }
 
   @Test
+  func `Events named like bubbling events of React Native for macOS produce diagnostics`() {
+    assertExpansion(
+      """
+      @ViewProps
+      struct Props {
+        var onKeyDown: () -> Void
+        var onKeyUp: (KeyEvent) -> Void
+        var auxClick: () -> Void
+      }
+      """,
+      expandedSource: """
+        struct Props {
+          var onKeyDown: () -> Void
+          var onKeyUp: (KeyEvent) -> Void
+          var auxClick: () -> Void
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "Event prop 'onKeyDown' can't have this name, because React Native for macOS already uses it for a bubbling event, and the view would fail to render there. Rename the event",
+          line: 3,
+          column: 7
+        ),
+        DiagnosticSpec(
+          message:
+            "Event prop 'onKeyUp' can't have this name, because React Native for macOS already uses it for a bubbling event, and the view would fail to render there. Rename the event",
+          line: 4,
+          column: 7
+        ),
+        DiagnosticSpec(
+          message:
+            "Event prop 'auxClick' can't have this name, because React Native for macOS already uses it for a bubbling event, and the view would fail to render there. Rename the event",
+          line: 5,
+          column: 7
+        ),
+      ]
+    )
+  }
+
+  @Test
   func `An implicitly unwrapped value prop needs no initial value`() {
     assertExpansion(
       """
