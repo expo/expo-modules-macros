@@ -73,7 +73,9 @@ struct Detection: Codable, Equatable {
 /// A non-fatal problem found while scanning, tied to the source location that caused it — today,
 /// an `#if` condition a static scan cannot answer (`canImport` of a non-SDK module, `arch`,
 /// `targetEnvironment`, …). The affected region counts as inactive on every platform, so the
-/// warning tells the consumer which declarations may be missing platforms and why.
+/// warning tells the consumer which declarations may be missing platforms and why. When the region
+/// holds an `@available` that makes a declaration unavailable, the declaration may instead list a
+/// platform where it is unavailable.
 struct ScanWarning: Codable, Equatable, Hashable {
   let message: String
   let file: String

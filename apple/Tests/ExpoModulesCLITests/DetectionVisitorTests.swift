@@ -753,6 +753,80 @@ struct ConditionalAttributeTests {
     #expect(visitor.detections.map(\.name) == ["PlainModule"])
     #expect(visitor.warnings.map(\.message) == ["cannot evaluate 'canImport(SomeVendoredSDK)' in a static scan"])
   }
+
+  @Test
+  func `Reads the @available attribute of the active clause`() {
+    let source = """
+      #if os(macOS)
+      @available(*, unavailable)
+      #elseif DEBUG
+      @available(iOS, unavailable)
+      #endif
+      @ExpoModule
+      final class MyModule {}
+      """
+    #expect(detect(source, platform: "macOS").isEmpty)
+    #expect(detect(source, platform: "iOS").count == 1)
+    #expect(detect(source, platform: "iOS", defines: ["DEBUG"]).isEmpty)
+    #expect(detect(source, platform: "tvOS", defines: ["DEBUG"]).count == 1)
+    #expect(detect(source).count == 1)
+  }
+
+  @Test
+  func `Warns once about a condition around an unavailable attribute, only on a type with a detected macro`() {
+    let visitor = visit(
+      """
+      #if canImport(SomeVendoredSDK)
+      @available(iOS, unavailable)
+      @ExpoModule("Vendored")
+      #else
+      @ExpoModule
+      #endif
+      final class VendoredModule {}
+
+      #if canImport(OtherVendoredSDK)
+      @available(iOS, unavailable)
+      #endif
+      @ExpoModule
+      final class PlainModule {}
+
+      #if canImport(UnrelatedSDK)
+      @available(iOS, unavailable)
+      #endif
+      final class Helper {}
+      """,
+      platform: "iOS"
+    )
+    #expect(visitor.detections.map(\.name) == ["PlainModule"])
+    #expect(
+      visitor.warnings.map(\.message) == [
+        "cannot evaluate 'canImport(SomeVendoredSDK)' in a static scan",
+        "cannot evaluate 'canImport(OtherVendoredSDK)' in a static scan",
+      ]
+    )
+  }
+
+  @Test
+  func `Doesn't warn about a condition that can't change the result`() {
+    let source = """
+      @available(macOS, unavailable)
+      #if canImport(SomeVendoredSDK)
+      @ExpoModule
+      #endif
+      final class NoMacModule {}
+
+      #if canImport(OtherVendoredSDK)
+      @available(iOS, unavailable)
+      #endif
+      @ExpoModule
+      final class PlainModule {}
+      """
+    // The first class is unavailable on macOS in any case, and the second attribute applies only to iOS.
+    let mac = visit(source, platform: "macOS")
+    #expect(mac.detections.map(\.name) == ["PlainModule"])
+    #expect(mac.warnings.isEmpty)
+    #expect(visit(source, platform: "iOS").warnings.count == 2)
+  }
 }
 
 @Suite("Scanning a directory")
@@ -1148,6 +1222,14 @@ struct ScanTests {
         @ExpoModule
         public final class DisabledModule {}
 
+        #if os(tvOS)
+        @available(*, unavailable)
+        #else
+        @available(watchOS, unavailable)
+        #endif
+        @ExpoModule
+        public final class ConditionalModule {}
+
         @available(macOS, unavailable)
         @ExpoView<CardProps>
         public final class MobileView: ExpoNativeView {}
@@ -1157,6 +1239,7 @@ struct ScanTests {
       let byName = Dictionary(uniqueKeysWithValues: result.modules.map { ($0.name, $0.platforms) })
       #expect(byName["NoTVModule"] == ["iOS", "macOS", "watchOS", "visionOS"])
       #expect(byName["DisabledModule"] == [])
+      #expect(byName["ConditionalModule"] == ["iOS", "macOS", "visionOS"])
       #expect(result.views.first?.platforms == ["iOS", "tvOS", "watchOS", "visionOS"])
     }
   }
