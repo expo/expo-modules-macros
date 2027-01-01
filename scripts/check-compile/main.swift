@@ -369,6 +369,19 @@ func checkSharedObjects() -> [String] {
   expect(MixedIsolationObject._jsClassType, MixedIsolationObject.self, "MixedIsolationObject._jsClassType")
   expect(MixedIsolationObject._jsSuperclassType, nil, "MixedIsolationObject._jsSuperclassType")
   expect(ConstructorPropsObject._jsClassType, ConstructorPropsObject.self, "ConstructorPropsObject._jsClassType")
+  expect(ConditionalObject._jsClassType, ConditionalObject.self, "ConditionalObject._jsClassType")
+  expect(ConditionalClass._jsClassType, ConditionalClass.self, "ConditionalClass._jsClassType")
+  expect(
+    SeparatelyConditionalClass._jsClassType,
+    SeparatelyConditionalClass.self,
+    "SeparatelyConditionalClass._jsClassType"
+  )
+  expect(
+    SeparatelyConditionalObject._jsClassType,
+    SeparatelyConditionalObject.self,
+    "SeparatelyConditionalObject._jsClassType"
+  )
+  expect(PartlyConditionalClass._jsClassType, PartlyConditionalClass.self, "PartlyConditionalClass._jsClassType")
   return failures
 }
 
@@ -678,6 +691,13 @@ func checkModules() throws -> [String] {
   expect(KitchenSinkModule._classTypes.count, 3, "KitchenSinkModule._classTypes.count")
   expect(KitchenSinkModule._viewTypes.count, 2, "KitchenSinkModule._viewTypes.count")
   expect(SubclassModule._jsName, "SubclassModule", "SubclassModule._jsName")
+
+  // The macro in the active clause of an `#if`.
+  expect(ConditionalModule._jsName, "Conditional", "ConditionalModule._jsName")
+  expect(ConditionalModule._classTypes.count, 2, "ConditionalModule._classTypes.count")
+  let conditionalObject = runtime.createObject()
+  try ConditionalModule(appContext: appContext)._decorateModule(object: conditionalObject, in: runtime)
+  expect(conditionalObject.storage.boundFunctions, ["greet"], "ConditionalModule boundFunctions")
 
   let module = KitchenSinkModule(appContext: appContext)
   let object = runtime.createObject()

@@ -182,6 +182,7 @@ internal struct JSClassExpansion {
     }
 
     diagnoseJSInIfConfig(in: classDecl.memberBlock, in: context)
+    diagnoseConditionalGlobalActor(of: classDecl, in: context)
     diagnoseScriptMembers(in: classDecl.memberBlock, in: context)
     diagnoseJSNameCollisions(functions: instanceFunctions, properties: instanceProperties, in: context)
     diagnoseJSNameCollisions(functions: staticFunctions, properties: staticProperties, in: context)

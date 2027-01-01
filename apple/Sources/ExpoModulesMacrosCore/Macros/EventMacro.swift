@@ -224,7 +224,7 @@ private func validatedEvent(
   in context: some MacroExpansionContext
 ) throws -> EventMember {
   if let classDecl = context.lexicalContext.first?.as(ClassDeclSyntax.self),
-    inheritsFromViewState(classDecl) || classDecl.attributes.firstAttribute(named: "ViewState") != nil
+    inheritsFromViewState(classDecl) || classDecl.attributes.firstAttributeInAnyClause(named: "ViewState") != nil
   {
     throw DiagnosticsError(diagnostics: [
       Diagnostic(

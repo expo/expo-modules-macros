@@ -64,6 +64,10 @@ struct Detection: Codable, Equatable {
   let file: String
   let line: Int
   let column: Int
+
+  /// The UTF-8 offset of the attribute in the file. It tells apart the attributes in the clauses of an `#if` in
+  /// the attribute list, which are detections of the same declaration.
+  var attributeOffset: Int = 0
 }
 
 /// A non-fatal problem found while scanning, tied to the source location that caused it — today,

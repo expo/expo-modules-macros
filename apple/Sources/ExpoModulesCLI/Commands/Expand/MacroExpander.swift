@@ -207,7 +207,7 @@ private final class ClassCollector: SyntaxVisitor {
         superclass: ExpandHints.superclassSpelling(of: node),
         inheritsSharedObjectBase: inheritsAny(node, names: sharedObjectBaseNames),
         inheritsJSClassProtocol: inheritsAny(node, names: jsClassProtocolNames),
-        macros: Set(node.attributes.compactMap { $0.as(AttributeSyntax.self).map(attributeName(of:)) })
+        macros: Set(flattenedAttributes(of: node.attributes).map(attributeName(of:)))
       )
     )
     return .visitChildren
@@ -373,8 +373,10 @@ private func expandMacrosWithHints(tree: SourceFileSyntax, file: String, symbols
 }
 
 /// Expands every macro of the plugin in `tree`. `SwiftSyntaxMacroExpansion` resolves attached macros
-/// only by `IdentifierTypeSyntax`, so `@ExpoModulesCore.<Macro>` attributes are unqualified before
-/// expansion and offsets are mapped back through `sourceMap`.
+/// only by `IdentifierTypeSyntax` and only when they are written directly in the attribute list, so
+/// `@ExpoModulesCore.<Macro>` attributes are unqualified, and an `#if` with a macro in the attribute list of a type or
+/// an `@Event` property is replaced with one of its clauses before expansion. Offsets are mapped back through
+/// `sourceMap`.
 private func expand(
   _ tree: SourceFileSyntax,
   file: String
@@ -390,7 +392,7 @@ private func expand(
       ($0.name, MacroSpec(type: $0.type, conformances: $0.conformances))
     }
   )
-  let (rewrittenTree, sourceMap) = unqualifiedMacroTree(for: tree, macroNames: Set(specs.keys))
+  let (rewrittenTree, sourceMap) = expandableTree(for: tree, macroNames: Set(specs.keys))
   let context = BasicMacroExpansionContext(
     sourceFiles: [rewrittenTree: .init(moduleName: "ExpandedModule", fullFilePath: file)]
   )
@@ -418,14 +420,20 @@ private final class SyntaxNodes {
   var nodes: [Syntax] = []
 }
 
-/// Rewrites `@ExpoModulesCore.<Macro>` attributes (including generic ones like
-/// `@ExpoModulesCore.ExpoView<Props>`) to `@<Macro>` so `SwiftSyntaxMacroExpansion` dispatches them,
-/// and returns a map back to the original UTF-8 offsets.
-private func unqualifiedMacroTree(
+/// Rewrites the macro attributes so that `SwiftSyntaxMacroExpansion` dispatches them, and returns a map back to the
+/// original UTF-8 offsets:
+///
+/// - `@ExpoModulesCore.<Macro>` attributes (including generic ones like `@ExpoModulesCore.ExpoView<Props>`) become
+///   `@<Macro>`.
+/// - The first `#if` with a macro in the attribute list of a type is replaced with the attributes of its first clause
+///   that has a macro, and so is an `#if` with `@Event` in the attribute list of a property. There is no build
+///   configuration to evaluate the condition with, and the clauses can't all apply to one declaration. A list with a
+///   macro outside the `#if` stays as it is.
+private func expandableTree(
   for tree: SourceFileSyntax,
   macroNames: Set<String>
 ) -> (SourceFileSyntax, RewrittenSourceMap) {
-  let rewriter = QualifiedMacroAttributeRewriter(macroNames: macroNames, rootOffset: tree.position.utf8Offset)
+  let rewriter = MacroAttributeRewriter(macroNames: macroNames, rootOffset: tree.position.utf8Offset)
   let rewritten = rewriter.rewrite(tree)
   guard !rewriter.rawDeletions.isEmpty, let rewrittenFile = rewritten.as(SourceFileSyntax.self) else {
     return (tree, RewrittenSourceMap(deletions: []))
@@ -433,7 +441,7 @@ private func unqualifiedMacroTree(
   return (rewrittenFile, RewrittenSourceMap(rawDeletions: rewriter.rawDeletions))
 }
 
-private final class QualifiedMacroAttributeRewriter: SyntaxRewriter {
+private final class MacroAttributeRewriter: SyntaxRewriter {
   struct RawDeletion {
     let originalOffset: Int
     let removedBytes: [UInt8]
@@ -442,6 +450,8 @@ private final class QualifiedMacroAttributeRewriter: SyntaxRewriter {
   private let macroNames: Set<String>
   private let rootOffset: Int
   private(set) var rawDeletions: [RawDeletion] = []
+  /// Whether the visited attribute is in an `#if` clause that replaces its `#if`.
+  private var isInSelectedClause = false
 
   init(macroNames: Set<String>, rootOffset: Int) {
     self.macroNames = macroNames
@@ -449,9 +459,81 @@ private final class QualifiedMacroAttributeRewriter: SyntaxRewriter {
     super.init(viewMode: .sourceAccurate)
   }
 
+  override func visit(_ node: AttributeListSyntax) -> AttributeListSyntax {
+    let macros: Set<String>
+    if node.parent?.asProtocol(DeclGroupSyntax.self) != nil {
+      macros = macroNames
+    } else if node.parent?.is(VariableDeclSyntax.self) == true,
+      !node.contains(where: { clause(of: $0, with: ["JS"]) != nil })
+    {
+      // `@Event` expands on its own property. The class macros report a `@JS` in an `#if`, so it stays there.
+      macros = ["Event"]
+    } else {
+      return super.visit(node)
+    }
+    guard node.contains(where: { clause(of: $0, with: macros) != nil }) else {
+      return super.visit(node)
+    }
+    return AttributeListSyntax(replacingConditionalMacro(in: node, macros: macros))
+  }
+
+  /// The attributes with the first `#if` that has one of `macros` replaced, unless one of them is written directly in
+  /// the list. Another `#if` stays, because the clauses of two `#if`s aren't always active in the same build.
+  private func replacingConditionalMacro(
+    in attributes: AttributeListSyntax,
+    macros: Set<String>
+  ) -> [AttributeListSyntax.Element] {
+    var hasMacro = attributes.contains { element in
+      element.as(AttributeSyntax.self).map { macros.contains(attributeName(of: $0)) } ?? false
+    }
+    return attributes.flatMap { element -> [AttributeListSyntax.Element] in
+      guard !hasMacro, let ifConfig = element.as(IfConfigDeclSyntax.self),
+        let selected = clause(of: element, with: macros)
+      else {
+        return [visit(element)]
+      }
+      hasMacro = true
+      // The trivia before the `#if`, such as a doc comment, stays before the first attribute of the clause.
+      delete(from: ifConfig.positionAfterSkippingLeadingTrivia, to: selected.position, in: ifConfig)
+      let wasInSelectedClause = isInSelectedClause
+      isInSelectedClause = true
+      var elements = replacingConditionalMacro(in: selected, macros: macros)
+      isInSelectedClause = wasInSelectedClause
+      delete(from: selected.endPosition, to: ifConfig.endPosition, in: ifConfig)
+      if let first = elements.first {
+        elements[0] = first.with(\.leadingTrivia, ifConfig.leadingTrivia + first.leadingTrivia)
+      }
+      return elements
+    }
+  }
+
+  /// The attributes of the first clause that has one of `macros` when `element` is an `#if`, otherwise `nil`.
+  private func clause(of element: AttributeListSyntax.Element, with macros: Set<String>) -> AttributeListSyntax? {
+    return element.as(IfConfigDeclSyntax.self)?.clauses.lazy.compactMap { clause -> AttributeListSyntax? in
+      guard case .attributes(let attributes) = clause.elements,
+        flattenedAttributes(of: attributes).contains(where: { macros.contains(attributeName(of: $0)) })
+      else {
+        return nil
+      }
+      return attributes
+    }.first
+  }
+
+  /// Records the deletion of the source text of `node` between two positions in it.
+  private func delete(from start: AbsolutePosition, to end: AbsolutePosition, in node: IfConfigDeclSyntax) {
+    let bytes = Array(node.description.utf8)
+    let base = node.position.utf8Offset
+    rawDeletions.append(
+      RawDeletion(
+        originalOffset: start.utf8Offset - rootOffset,
+        removedBytes: Array(bytes[(start.utf8Offset - base)..<(end.utf8Offset - base)])
+      )
+    )
+  }
+
   override func visit(_ node: AttributeSyntax) -> AttributeSyntax {
     let matchedOriginal: RawDeletion?
-    if node.parent?.parent?.is(DeclSyntax.self) == true,
+    if node.parent?.parent?.is(DeclSyntax.self) == true || isInSelectedClause,
       let member = node.attributeName.as(MemberTypeSyntax.self),
       member.baseType.as(IdentifierTypeSyntax.self)?.name.text == macrosModuleName,
       macroNames.contains(member.name.text)
@@ -481,8 +563,8 @@ private final class QualifiedMacroAttributeRewriter: SyntaxRewriter {
   }
 }
 
-/// Maps UTF-8 offsets and replaced ranges from a tree whose `@ExpoModulesCore.` macro prefixes were
-/// stripped back to the original source file.
+/// Maps UTF-8 offsets and replaced ranges from the tree of `expandableTree(for:macroNames:)`, where parts of the
+/// attribute lists were stripped, back to the original source file.
 private struct RewrittenSourceMap {
   struct Deletion {
     let rewrittenOffset: Int
@@ -495,7 +577,7 @@ private struct RewrittenSourceMap {
     self.deletions = deletions
   }
 
-  init(rawDeletions: [QualifiedMacroAttributeRewriter.RawDeletion]) {
+  init(rawDeletions: [MacroAttributeRewriter.RawDeletion]) {
     var cumulativeRemoved = 0
     self.deletions = rawDeletions.map { raw in
       let deletion = Deletion(

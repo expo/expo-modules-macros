@@ -223,6 +223,56 @@ struct MacroScannerParityTests {
   }
 
   @Test
+  func `Attributes inside #if stay in parity`() throws {
+    let sources: [String: String] = [
+      "Conditional.swift": """
+      import ExpoModulesCore
+
+      #if os(iOS)
+      @MainActor
+      @SharedObject("Player")
+      #endif
+      public final class Player: SharedObject {
+        @JS func play() -> Int { 1 }
+      }
+
+      // The macro doesn't evaluate the condition around this `@MainActor`, so it doesn't read it.
+      #if os(iOS)
+      @MainActor
+      #endif
+      @SharedObject
+      public final class Recorder: SharedObject {
+        @JS func record() -> Int { 1 }
+      }
+      """
+    ]
+    try withFiles(sources) { root in
+      let expandedFiles = try expandFiles(options: ExpandOptions(paths: [root.path]), expander: .default).get().files
+      let expandedFile = try #require(expandedFiles.first)
+      #expect(expandedFile.diagnostics.isEmpty)
+      let expandedSource = try #require(expandedFile.expansions.first?.source)
+      // Only the binding of a synchronous function writes its result into a slot.
+      let isAsyncBinding = { (name: String) throws -> Bool in
+        let binding = try #require(expandedSource.components(separatedBy: "prototype.setProperty(\"\(name)\")").last)
+        return !(binding.split(separator: "\n").first?.contains("result: borrowing JavaScriptValue.Slot") ?? false)
+      }
+
+      let exports = scanExports(paths: [root.path]).exports
+      let player = try #require(exports.sharedObjects.first { $0.name == "Player" })
+      #expect(player.platforms.map(\.name) == ["iOS"])
+      #expect(player.functions.map(\.isAsync) == [true])
+      let playIsAsync = try isAsyncBinding("play")
+      #expect(playIsAsync)
+
+      let recorders = exports.sharedObjects.filter { $0.name == "Recorder" }
+      #expect(recorders.count == 1)
+      #expect(recorders.first?.functions.map(\.isAsync) == [false])
+      let recordIsAsync = try isAsyncBinding("record")
+      #expect(!recordIsAsync)
+    }
+  }
+
+  @Test
   func `Invalid declarations rejected by macros are excluded by scan-exports and scan-packages`() throws {
     let sources: [String: String] = [
       "Invalid.swift": """

@@ -25,7 +25,7 @@ private let availabilityPlatformNames: [String: String] = [
 /// A condition the scan cannot answer (`#if DEBUG`, `targetEnvironment`, a non-SDK `canImport`)
 /// makes its `#if` block inactive on every platform, so a declaration under one is built nowhere.
 struct PlatformResolver {
-  private let activeClausesByPlatform: [(platform: String, activeClauses: Set<SyntaxIdentifier>)]
+  private var activeClausesByPlatform: [(platform: String, activeClauses: Set<SyntaxIdentifier>)]
 
   init(tree: SourceFileSyntax) {
     activeClausesByPlatform = applePlatforms.map { platform in
@@ -48,6 +48,23 @@ struct PlatformResolver {
         deprecated: availability.deprecation(on: platform)
       )
     }
+  }
+
+  /// This resolver for only the given platforms, for the members of a type whose macro is active only there.
+  func limited(to platforms: [ExportedPlatform]) -> PlatformResolver {
+    var limited = self
+    limited.activeClausesByPlatform.removeAll { entry in !platforms.contains { $0.name == entry.platform } }
+    return limited
+  }
+
+  /// The attributes in the list that are active on `platform`: those written directly in it, and those in the
+  /// active clause of each `#if` in it.
+  func activeAttributes(in attributes: AttributeListSyntax, on platform: ExportedPlatform) -> [AttributeSyntax] {
+    guard let activeClauses = activeClausesByPlatform.first(where: { $0.platform == platform.name })?.activeClauses
+    else {
+      return []
+    }
+    return flattenedAttributes(of: attributes).filter { isActive($0, in: activeClauses) }
   }
 
   /// True when `node` is not enclosed in an inactive `#if` clause. Because

@@ -1,5 +1,6 @@
 import SwiftParser
 import SwiftSyntax
+import SwiftSyntaxMacros
 
 /// Reads the first string-literal argument of an attribute, e.g. `@JS("doWork")` -> "doWork".
 /// Returns nil if the attribute has no arguments or the first argument is not an unlabeled string
@@ -548,20 +549,20 @@ internal func isBindingClass(_ node: Syntax?) -> Bool {
   guard let classDecl = node?.as(ClassDeclSyntax.self) else {
     return false
   }
-  return classDecl.attributes.firstAttribute(named: "ExpoModule") != nil
-    || classDecl.attributes.firstAttribute(named: "SharedObject") != nil
-    || classDecl.attributes.firstAttribute(named: "JSClass") != nil
+  return classDecl.attributes.firstAttributeInAnyClause(named: "ExpoModule") != nil
+    || classDecl.attributes.firstAttributeInAnyClause(named: "SharedObject") != nil
+    || classDecl.attributes.firstAttributeInAnyClause(named: "JSClass") != nil
 }
 
 /// True when `node` is an `@ExpoView` class, a UIKit view, whose macro binds its `@JS` members as view
 /// members (see `viewMembers(of:macroName:viewAttribute:overridesBase:in:)`).
 internal func isUIKitViewClass(_ node: Syntax?) -> Bool {
-  return node?.as(ClassDeclSyntax.self)?.attributes.firstAttribute(named: "ExpoView") != nil
+  return node?.as(ClassDeclSyntax.self)?.attributes.firstAttributeInAnyClause(named: "ExpoView") != nil
 }
 
 /// True when `node` is a `@ViewState` class, whose macro binds its `@JS` members onto a SwiftUI view ref.
 internal func isViewStateClass(_ node: Syntax?) -> Bool {
-  return node?.as(ClassDeclSyntax.self)?.attributes.firstAttribute(named: "ViewState") != nil
+  return node?.as(ClassDeclSyntax.self)?.attributes.firstAttributeInAnyClause(named: "ViewState") != nil
 }
 
 /// True when `node` is an `@ExpoView` class or a `@ViewState` class, whose macro binds its `@JS` members
@@ -754,14 +755,14 @@ internal func shouldStampJavaScriptActor(
   }
 
   if let classDecl = enclosing.as(ClassDeclSyntax.self),
-    classDecl.attributes.firstAttribute(named: "SharedObject") != nil
+    classDecl.attributes.firstAttributeInAnyClause(named: "SharedObject") != nil
   {
-    if classDecl.attributes.contains(where: hasGlobalActorShape) {
+    if !classDecl.attributes.globalActorsOfClass().isEmpty {
       return member.is(VariableDeclSyntax.self)
     }
   }
 
-  if enclosing.attributes.contains(where: hasGlobalActorShape) {
+  if !enclosing.attributes.globalActorsOfClass().isEmpty {
     return false
   }
 
@@ -779,10 +780,10 @@ internal func isMainActorAttribute(_ element: AttributeListSyntax.Element) -> Bo
 
 /// True when `classDecl` is a `@SharedObject` class whose declaration carries `@MainActor`.
 internal func isMainActorSharedObjectClass(_ classDecl: ClassDeclSyntax) -> Bool {
-  guard classDecl.attributes.firstAttribute(named: "SharedObject") != nil else {
+  guard classDecl.attributes.firstAttributeInAnyClause(named: "SharedObject") != nil else {
     return false
   }
-  return classDecl.attributes.contains(where: isMainActorAttribute)
+  return classDecl.attributes.globalActorsOfClass().contains { isMainActorAttribute(.attribute($0)) }
 }
 
 /// True when a `@MainActor` `@JS` function (on an `@ExpoView` class or a `@SharedObject` class) has a
@@ -801,7 +802,7 @@ internal func isMainActorSharedObjectFunction(
   _ funcDecl: FunctionDeclSyntax,
   in classDecl: ClassDeclSyntax
 ) -> Bool {
-  guard classDecl.attributes.firstAttribute(named: "SharedObject") != nil else {
+  guard classDecl.attributes.firstAttributeInAnyClause(named: "SharedObject") != nil else {
     return false
   }
   if isScriptMember(funcDecl) || isConcurrentJSMember(funcDecl) || hasConcurrentAttribute(funcDecl) {
@@ -822,7 +823,7 @@ internal func isMainActorSharedObjectInitializer(
   _ initDecl: InitializerDeclSyntax,
   in classDecl: ClassDeclSyntax
 ) -> Bool {
-  guard classDecl.attributes.firstAttribute(named: "SharedObject") != nil else {
+  guard classDecl.attributes.firstAttributeInAnyClause(named: "SharedObject") != nil else {
     return false
   }
   if initDecl.attributes.contains(where: isMainActorAttribute) {
@@ -922,6 +923,8 @@ internal func expoAttributeName(of attribute: AttributeSyntax) -> String {
 }
 
 extension AttributeListSyntax {
+  /// The first attribute with the given name that is written directly in the list, not inside an `#if`.
+  /// For the attributes of a type, use `firstAttributeInAnyClause(named:)`.
   internal func firstAttribute(named name: String) -> AttributeSyntax? {
     for element in self {
       if let attr = element.as(AttributeSyntax.self),
@@ -932,6 +935,115 @@ extension AttributeListSyntax {
     }
     return nil
   }
+
+  /// The first attribute with the given name, also inside an `#if` in the list.
+  ///
+  /// The compiler expands a macro only from the active clause, but the type that it passes to the macro, and to
+  /// the macros of the members, holds every clause. The macros don't evaluate the conditions: the build configuration
+  /// of a macro context has no answer for some of them, such as `canImport`, and `expand` has none at all. So a match
+  /// in any clause counts. Don't read the arguments of the result: another clause can have the active attribute.
+  internal func firstAttributeInAnyClause(named name: String) -> AttributeSyntax? {
+    return attributesInAnyClause(named: name).first
+  }
+
+  /// The attributes with the given name in source order, also those inside an `#if` in the list.
+  internal func attributesInAnyClause(named name: String) -> [AttributeSyntax] {
+    return conditionalAttributes().map(\.attribute).filter { expoAttributeName(of: $0) == name }
+  }
+
+  /// The first attribute with the given name that is active whenever `macro` is, the attribute of the class macro
+  /// that asks: one written directly in the list, or in the `#if` clauses around `macro`.
+  ///
+  /// An attribute in another `#if` isn't returned, because it may not be active. Otherwise a macro
+  /// that adds nothing because of a conflicting attribute could leave the class without bindings and without an error.
+  internal func firstAttribute(
+    named name: String,
+    activeWith macro: AttributeSyntax,
+    in context: some MacroExpansionContext
+  ) -> AttributeSyntax? {
+    guard contains(where: { $0.is(IfConfigDeclSyntax.self) }) else {
+      return firstAttribute(named: name)
+    }
+    let attributes = conditionalAttributes()
+    // The macro gets its attribute apart from the declaration, so only the location tells which one it is.
+    let location = sourceLocation(of: macro, in: context)
+    let macroClauses = attributes.first { candidate in
+      location != nil && sourceLocation(of: candidate.attribute, in: context) == location
+    }?.clauses
+    return attributes.first { candidate in
+      expoAttributeName(of: candidate.attribute) == name && candidate.clauses.isSubset(of: macroClauses ?? [])
+    }?.attribute
+  }
+
+  /// The global actor attributes of a class that apply whenever one of its class macros does. An attribute in an `#if`
+  /// counts only when each class macro has the same global actor in the clauses around it. So `@MainActor` counts in
+  /// `#if os(iOS) @MainActor @SharedObject #endif`, but not in `#if os(iOS) @MainActor #endif @SharedObject`.
+  internal func globalActorsOfClass() -> [AttributeSyntax] {
+    let actorsByMacro = globalActorsByClassMacro()
+    return actorsByMacro.first?.filter { actor in
+      actorsByMacro.allSatisfy { $0.contains { globalActorName(of: $0) == globalActorName(of: actor) } }
+    } ?? []
+  }
+
+  /// A global actor attribute that applies with one class macro of the list but not with another, as in
+  /// `#if os(iOS) @MainActor @SharedObject #else @SharedObject #endif`, or `nil` when there is none.
+  internal func globalActorOfSomeClassMacros() -> AttributeSyntax? {
+    let shared = globalActorsOfClass().map(globalActorName(of:))
+    return globalActorsByClassMacro().joined().first { !shared.contains(globalActorName(of: $0)) }
+  }
+
+  /// The global actor attributes that apply with each class macro of the list, or only the ones written directly in the
+  /// list when it has no class macro.
+  private func globalActorsByClassMacro() -> [[AttributeSyntax]] {
+    let attributes = conditionalAttributes()
+    let actors = attributes.filter { hasGlobalActorShape(.attribute($0.attribute)) }
+    let macros = attributes.filter { classMacroNames.contains(expoAttributeName(of: $0.attribute)) }
+    let clausesOfMacros = macros.isEmpty ? [[]] : macros.map(\.clauses)
+    return clausesOfMacros.map { clauses in
+      actors.filter { $0.clauses.isSubset(of: clauses) }.map(\.attribute)
+    }
+  }
+
+  /// The attributes of the list in source order, also those inside an `#if`, each with the clauses around it.
+  private func conditionalAttributes(in clauses: Set<SyntaxIdentifier> = []) -> [ConditionalAttribute] {
+    return flatMap { element -> [ConditionalAttribute] in
+      if let attribute = element.as(AttributeSyntax.self) {
+        return [ConditionalAttribute(attribute: attribute, clauses: clauses)]
+      }
+      guard let ifConfig = element.as(IfConfigDeclSyntax.self) else {
+        return []
+      }
+      return ifConfig.clauses.flatMap { clause -> [ConditionalAttribute] in
+        guard case .attributes(let attributes) = clause.elements else {
+          return []
+        }
+        return attributes.conditionalAttributes(in: clauses.union([clause.id]))
+      }
+    }
+  }
+}
+
+/// The macros that bind the members of a class.
+private let classMacroNames: Set<String> = ["ExpoModule", "SharedObject", "JSClass", "ExpoView", "ViewState"]
+
+/// An attribute with the `#if` clauses around it. It's active whenever another attribute is when the clauses around it
+/// are also around the other one.
+private struct ConditionalAttribute {
+  let attribute: AttributeSyntax
+  let clauses: Set<SyntaxIdentifier>
+}
+
+/// The line and column of an attribute in its file, or `nil` when the context doesn't know them.
+private func sourceLocation(of attribute: AttributeSyntax, in context: some MacroExpansionContext) -> String? {
+  return context.location(of: attribute, at: .afterLeadingTrivia, filePathMode: .filePath).map { location in
+    "\(location.line.trimmedDescription):\(location.column.trimmedDescription)"
+  }
+}
+
+/// The name of a global actor attribute without its module, so `@Swift.MainActor` is `MainActor`.
+private func globalActorName(of attribute: AttributeSyntax) -> String {
+  let name = attribute.attributeName.trimmedDescription
+  return name.split(separator: ".").last.map(String.init) ?? name
 }
 
 /// A type spelled so it's valid in expression or metatype position (before `.decode`/`.encode`/`.self`).

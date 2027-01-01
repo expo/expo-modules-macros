@@ -589,9 +589,10 @@ export interface ScannedClass {
    */
   accessLevel: string;
   /**
-   * The OSes whose builds include this declaration, resolved from the enclosing `#if` conditions
-   * and `@available` attributes. An unconditional declaration lists every OS. Empty means no build
-   * is known to include it, so don't register it.
+   * The OSes whose builds include this declaration, resolved from the enclosing `#if` conditions,
+   * the `#if` around its attribute, and `@available` attributes. An unconditional declaration lists
+   * every OS. Empty means no build is known to include it, so don't register it. When the clauses of
+   * an `#if` around the attribute give the declaration different JS names, it has one entry for each.
    */
   platforms: ScannedPlatform[];
   file: string;

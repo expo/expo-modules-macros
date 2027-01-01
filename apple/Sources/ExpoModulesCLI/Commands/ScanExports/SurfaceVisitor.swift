@@ -18,9 +18,14 @@ import SwiftSyntax
 /// `@Record`, `@Union`, and `@ViewProps` read only the members written directly in the type body, so `@JS`
 /// members, record properties, union cases, and view props in a `#if` clause are never bound and are
 /// not reported. An `@Event` expands on its own declaration, and the compiler reads enum cases itself.
+///
+/// `#if` in the attribute list of a type or an `@Event` member is read too: each platform has the attributes of its
+/// active clause. When the clauses give a type a different macro or JS name, the type is reported once for each, with
+/// its platforms (see `attributeVariants(of:name:platforms:)`). A `@JS` attribute in an `#if` is an error in the macros,
+/// so such a member isn't reported.
 final class SurfaceVisitor: SyntaxVisitor {
   private let file: String
-  private let platformResolver: PlatformResolver
+  private var platformResolver: PlatformResolver
   private(set) var modules: [ExportedModule] = []
   private(set) var sharedObjects: [ExportedJSClass] = []
   private(set) var classes: [ExportedJSClass] = []
@@ -80,19 +85,10 @@ final class SurfaceVisitor: SyntaxVisitor {
     if !extPlatforms.isEmpty, let targetName = spellingWithoutGenericArguments(of: node.extendedType) {
       var events: [ExportedEvent] = []
       for member in flattened(node.memberBlock.members) {
-        guard let varDecl = member.decl.as(VariableDeclSyntax.self),
-          varDecl.attributes.firstAttribute(named: DetectedMacro.js.rawValue) == nil,
-          let attribute = varDecl.attributes.firstAttribute(named: DetectedMacro.event.rawValue)
-        else {
+        guard let varDecl = member.decl.as(VariableDeclSyntax.self) else {
           continue
         }
-        let platforms = platformResolver.platforms(of: varDecl)
-        guard !platforms.isEmpty else {
-          continue
-        }
-        if let event = makeEvent(varDecl: varDecl, attribute: attribute, platforms: platforms) {
-          events.append(event)
-        }
+        events.append(contentsOf: makeEvents(varDecl: varDecl, platforms: platformResolver.platforms(of: varDecl)))
       }
       if !events.isEmpty {
         extensionEvents.append(
@@ -134,13 +130,24 @@ final class SurfaceVisitor: SyntaxVisitor {
     }
     let name = qualifiedName(node.name.identifierName, in: scope)
     let platforms = platformResolver.platforms(of: node)
+    let fileResolver = platformResolver
+    defer { platformResolver = fileResolver }
+    for variant in attributeVariants(of: node.attributes, name: node.name.identifierName, platforms: platforms) {
+      platformResolver = fileResolver.limited(to: variant.platforms)
+      classify(node, name: name, attributes: variant.attributes, platforms: variant.platforms)
+    }
     // An enum is often a namespace for other types, so its body is searched too, even when this
     // enum is not reported.
-    guard !platforms.isEmpty else {
-      return .visitChildren
-    }
+    return .visitChildren
+  }
 
-    if node.attributes.firstAttribute(named: DetectedMacro.union.rawValue) != nil {
+  private func classify(
+    _ node: EnumDeclSyntax,
+    name: String,
+    attributes: AttributeListSyntax,
+    platforms: [ExportedPlatform]
+  ) {
+    if attributes.firstAttribute(named: DetectedMacro.union.rawValue) != nil {
       unions.append(
         ExportedUnion(
           name: name,
@@ -165,8 +172,45 @@ final class SurfaceVisitor: SyntaxVisitor {
         )
       )
     }
-    // An enum is often a namespace for other types, so its body is searched too.
-    return .visitChildren
+  }
+
+  /// Classifies a class or struct once for each different set of attributes that its platforms have.
+  private func classify(_ node: some DeclGroupSyntax, name: String, scope: [String]) {
+    let fileResolver = platformResolver
+    defer { platformResolver = fileResolver }
+    let platforms = platformResolver.platforms(of: node)
+    for variant in attributeVariants(of: node.attributes, name: name, platforms: platforms) {
+      platformResolver = fileResolver.limited(to: variant.platforms)
+      classify(node, name: name, scope: scope, attributes: variant.attributes, platforms: variant.platforms)
+    }
+  }
+
+  /// The active attributes of a declaration on each of `platforms`. The platforms whose attributes give the
+  /// surface the same result are one variant, so a declaration without an `#if` in its attribute list has one. There
+  /// is no variant when no platform builds the declaration. `name` is the declared name, the default of a JS name.
+  private func attributeVariants(
+    of attributes: AttributeListSyntax,
+    name: String,
+    platforms: [ExportedPlatform]
+  ) -> [(attributes: AttributeListSyntax, platforms: [ExportedPlatform])] {
+    guard !platforms.isEmpty else {
+      return []
+    }
+    guard attributes.contains(where: { $0.is(IfConfigDeclSyntax.self) }) else {
+      return [(attributes, platforms)]
+    }
+    var variants: [(key: [String], attributes: AttributeListSyntax, platforms: [ExportedPlatform])] = []
+    for platform in platforms {
+      let active = withoutUnrelatedGlobalActors(platformResolver.activeAttributes(in: attributes, on: platform))
+      let key = surfaceKey(of: active, name: name)
+      if let index = variants.firstIndex(where: { $0.key == key }) {
+        variants[index].platforms.append(platform)
+      } else {
+        let list = AttributeListSyntax(active.map(AttributeListSyntax.Element.attribute))
+        variants.append((key, list, [platform]))
+      }
+    }
+    return variants.map { ($0.attributes, $0.platforms) }
   }
 
   /// Routes a class or struct to the right collector based on which Expo macro it carries. A class
@@ -176,16 +220,17 @@ final class SurfaceVisitor: SyntaxVisitor {
   ///
   /// `name` is the declared name and `scope` the names of the types enclosing it. The reported `name`
   /// is qualified with the scope, while a default `jsName` is the declared name alone, as the macros
-  /// spell it.
-  private func classify(_ node: some DeclGroupSyntax, name: String, scope: [String]) {
+  /// spell it. `attributes` holds the active attributes of `node` on `platforms`.
+  private func classify(
+    _ node: some DeclGroupSyntax,
+    name: String,
+    scope: [String],
+    attributes: AttributeListSyntax,
+    platforms: [ExportedPlatform]
+  ) {
     let qualified = qualifiedName(name, in: scope)
-    let attributes = node.attributes
     let members = node.memberBlock.members
     let accessLevel = spelledAccessLevel(of: node.modifiers)
-    let platforms = platformResolver.platforms(of: node)
-    guard !platforms.isEmpty else {
-      return
-    }
 
     if node.is(ClassDeclSyntax.self),
       let attribute = attributes.firstAttribute(named: DetectedMacro.expoModule.rawValue)
@@ -241,7 +286,7 @@ final class SurfaceVisitor: SyntaxVisitor {
       node.is(ClassDeclSyntax.self) ? attributes.firstAttribute(named: DetectedMacro.jsClass.rawValue) : nil
     if let attribute = sharedObjectAttribute ?? jsClassAttribute {
       let isSharedObject = sharedObjectAttribute != nil
-      let isMainActorClass = isSharedObject && isMainActorSharedObjectClass(node)
+      let isMainActorClass = isSharedObject && attributes.contains(where: isMainActorAttribute)
       let aliases = TupleTypeAliases(in: members, scope: qualified)
       var (functions, properties, events, initializer) = collectJSMembers(
         members,
@@ -390,12 +435,9 @@ final class SurfaceVisitor: SyntaxVisitor {
       }
 
       if let varDecl = decl.as(VariableDeclSyntax.self),
-        varDecl.attributes.firstAttribute(named: DetectedMacro.js.rawValue) == nil,
-        let attribute = varDecl.attributes.firstAttribute(named: DetectedMacro.event.rawValue)
+        varDecl.attributes.firstAttribute(named: DetectedMacro.js.rawValue) == nil
       {
-        if let event = makeEvent(varDecl: varDecl, attribute: attribute, platforms: platforms) {
-          events.append(event)
-        }
+        events.append(contentsOf: makeEvents(varDecl: varDecl, platforms: platforms))
         continue
       }
 
@@ -533,6 +575,20 @@ final class SurfaceVisitor: SyntaxVisitor {
       properties.append(contentsOf: makeProperties(varDecl: varDecl, attribute: attribute, platforms: platforms))
     }
     return properties
+  }
+
+  /// The events of an `@Event var`: one, or one for each different `@Event` attribute that its platforms have when the
+  /// attribute is in an `#if`. Empty for a property without `@Event`, and on the platforms where it also has `@JS`.
+  private func makeEvents(varDecl: VariableDeclSyntax, platforms: [ExportedPlatform]) -> [ExportedEvent] {
+    let name = varDecl.bindings.first?.pattern.as(IdentifierPatternSyntax.self)?.identifier.identifierName ?? ""
+    return attributeVariants(of: varDecl.attributes, name: name, platforms: platforms).compactMap { variant in
+      guard variant.attributes.firstAttribute(named: DetectedMacro.js.rawValue) == nil,
+        let attribute = variant.attributes.firstAttribute(named: DetectedMacro.event.rawValue)
+      else {
+        return nil
+      }
+      return makeEvent(varDecl: varDecl, attribute: attribute, platforms: variant.platforms)
+    }
   }
 
   /// Builds the `ExportedEvent` for an `@Event var`, applying the same checks
@@ -1326,12 +1382,6 @@ private func isMainActorAttribute(_ element: AttributeListSyntax.Element) -> Boo
   return name == "MainActor" || name == "Swift.MainActor"
 }
 
-/// True when a `@SharedObject` class carries an explicit `@MainActor` attribute.
-/// Mirrors `isMainActorSharedObjectClass(_:)` in the macros.
-private func isMainActorSharedObjectClass(_ node: some DeclGroupSyntax) -> Bool {
-  return node.attributes.contains(where: isMainActorAttribute)
-}
-
 /// True when a `@JS` function's body is only `#script(...)`, so it runs directly in JavaScript rather
 /// than on `@MainActor`.
 private func isScriptFunction(_ funcDecl: FunctionDeclSyntax) -> Bool {
@@ -1659,6 +1709,61 @@ extension AttributeListSyntax {
     }
     return nil
   }
+}
+
+/// The active attributes of a type without the global actors that its macro doesn't read. A macro doesn't
+/// evaluate the conditions, so it reads a global actor only when the `#if` clauses around it are also around the
+/// macro (see `globalActorsOfClass()` in the macros).
+private func withoutUnrelatedGlobalActors(_ attributes: [AttributeSyntax]) -> [AttributeSyntax] {
+  guard let macro = attributes.first(where: { DetectedMacro(rawValue: attributeName(of: $0)) != nil }) else {
+    return attributes
+  }
+  let macroClauses = enclosingClauses(of: macro)
+  return attributes.filter { attribute in
+    !attributeName(of: attribute).hasSuffix("Actor") || enclosingClauses(of: attribute).isSubset(of: macroClauses)
+  }
+}
+
+/// The `#if` clauses around an attribute, also those around its declaration.
+private func enclosingClauses(of attribute: AttributeSyntax) -> Set<SyntaxIdentifier> {
+  let ancestors = sequence(first: Syntax(attribute), next: \.parent)
+  return Set(ancestors.filter { $0.is(IfConfigClauseSyntax.self) }.map(\.id))
+}
+
+/// What the surface reads from the active attributes of a declaration named `name`: each macro with its JS name, its
+/// generic arguments and the other arguments that the surface reports, and the `@MainActor` of a shared object. The
+/// `views:` list and the options of a class macro aren't reported, so attributes that differ only in them have the same
+/// key.
+private func surfaceKey(of attributes: [AttributeSyntax], name: String) -> [String] {
+  var key: [String] = []
+  let isSharedObject = attributes.contains { attributeName(of: $0) == DetectedMacro.sharedObject.rawValue }
+  for attribute in attributes {
+    // `@JSClass` adds nothing to a class with `@SharedObject`.
+    guard let macro = DetectedMacro(rawValue: attributeName(of: attribute)), macro != .jsClass || !isSharedObject else {
+      continue
+    }
+    let jsName = stringArgument(of: attribute) ?? (macro == .event ? defaultEventName(for: name) : name)
+    let generics = genericArgumentTypes(of: attribute).map(\.trimmedDescription)
+    let arguments = (attribute.arguments?.as(LabeledExprListSyntax.self) ?? []).filter { argument in
+      if let label = argument.label?.text {
+        return label != "views"
+      }
+      return macro == .event && !argument.expression.is(StringLiteralExprSyntax.self)
+    }
+    key.append(macro.rawValue)
+    key.append(jsName)
+    key += generics
+    key += arguments.map { argument in
+      // `.inline` and `EventOptions.inline` are the same option.
+      let option = argument.expression.as(MemberAccessExprSyntax.self).map { ".\($0.declName.baseName.text)" }
+      return argument.label.map { "\($0.text): \(argument.expression.trimmedDescription)" }
+        ?? option ?? argument.expression.trimmedDescription
+    }
+  }
+  if isSharedObject, attributes.contains(where: { isMainActorAttribute(.attribute($0)) }) {
+    key.append("MainActor")
+  }
+  return key
 }
 
 /// The type names in an attribute's `label: [A.self, B.self]` argument, in source order. A qualified
