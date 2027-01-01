@@ -1596,6 +1596,137 @@ struct ExpoViewMemberTests {
   }
 
   @Test
+  func `Members with the JavaScript name of a host instance member are reported`() {
+    assertExpansion(
+      """
+      @ExpoView<PlayerProps>
+      final class PlayerView: ExpoNativeView {
+        @JS nonisolated func measure() {}
+        @JS("id") var playerID: String { "" }
+      }
+      """,
+      expandedSource: """
+        final class PlayerView: ExpoNativeView {
+          nonisolated func measure() {}
+          @JavaScriptActor var playerID: String { "" }
+
+          public typealias Props = PlayerProps
+
+          public nonisolated static var _hasJSMembers: Bool {
+            true
+          }
+
+          @JavaScriptActor
+          public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            prototype.setProperty("measure") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let _self = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView {
+                $0
+              }
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "measure", received: arguments.count, required: 0, maximum: 0))
+              }
+              _self.measure()
+            }
+            let playerIDDescriptor = runtime.createObject()
+            playerIDDescriptor.setProperty("enumerable", value: true)
+            playerIDDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let value = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView { _self in
+                _self.playerID
+              }
+              try String.encode(value, into: result, in: runtime)
+            }
+            prototype.defineProperty("id", descriptor: playerIDDescriptor)
+          }
+
+          isolated deinit {
+          }
+        }
+
+        extension PlayerView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "The JavaScript name 'measure' can't be bound: the ref of every native view already has a member named 'measure' from React Native, and this one would replace it. Give the @JS function another name with @JS(\"...\")",
+          line: 3,
+          column: 24
+        ),
+        DiagnosticSpec(
+          message:
+            "The JavaScript name 'id' can't be bound: the ref of every native view already has a member named 'id' from React Native, and this one would replace it. Give the @JS property another name with @JS(\"...\")",
+          line: 4,
+          column: 17
+        ),
+      ]
+    )
+  }
+
+  @Test
+  func `A view can replace focus and blur of the host instance and rename a member that has a host name`() {
+    assertExpansion(
+      """
+      @ExpoView<PlayerProps>
+      final class PlayerView: ExpoNativeView {
+        @JS nonisolated func focus() {}
+        @JS nonisolated func blur() {}
+        @JS("measureText") nonisolated func measure() {}
+      }
+      """,
+      expandedSource: """
+        final class PlayerView: ExpoNativeView {
+          nonisolated func focus() {}
+          nonisolated func blur() {}
+          nonisolated func measure() {}
+
+          public typealias Props = PlayerProps
+
+          public nonisolated static var _hasJSMembers: Bool {
+            true
+          }
+
+          @JavaScriptActor
+          public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            prototype.setProperty("focus") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let _self = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView {
+                $0
+              }
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "focus", received: arguments.count, required: 0, maximum: 0))
+              }
+              _self.focus()
+            }
+            prototype.setProperty("blur") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let _self = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView {
+                $0
+              }
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "blur", received: arguments.count, required: 0, maximum: 0))
+              }
+              _self.blur()
+            }
+            prototype.setProperty("measureText") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let _self = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView {
+                $0
+              }
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "measureText", received: arguments.count, required: 0, maximum: 0))
+              }
+              _self.measure()
+            }
+          }
+
+          isolated deinit {
+          }
+        }
+
+        extension PlayerView: AnyNativeUIKitView {
+        }
+        """
+    )
+  }
+
+  @Test
   func `A @JS member of a SwiftUI view is reported`() {
     assertExpansion(
       """
