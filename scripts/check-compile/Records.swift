@@ -122,3 +122,11 @@ public struct OwnershipInitRecord {
     self.name = name.joined(separator: ",")
   }
 }
+
+// Records with no properties. Warnings fail the check, so each synthesized member must compile without
+// one when it has no property to read or write.
+@Record
+public struct EmptyRecord {}
+
+@Record
+public final class EmptyRecordClass {}
