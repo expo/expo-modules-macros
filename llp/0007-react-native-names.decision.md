@@ -5,7 +5,7 @@
 **Systems:** Macros
 **Author:** Tomasz Sapeta
 **Date:** 2027-01-01
-**Related:** LLP 0000, LLP 0005
+**Related:** LLP 0000, LLP 0002
 
 React Native gives some names a meaning on every native view. A view that uses one of them for its own event fails only at run time, and the error doesn't show the Swift declaration. So the macros hold lists of these names and report a use at compile time.
 
@@ -19,7 +19,7 @@ The check compares event types, not prop names, because React Native does. `onPr
 
 The check leaves out two groups of names:
 
-- **Direct base events**, such as `onLayout`. They don't fail. The base event and the event of the view go to the same handler.
+- **Direct base events**, such as `onLayout`. The view renders, and the base event and the event of the view go to the same handler. A prop with the same type and another name, such as `layout`, can get no event: React Native keeps the prop name that was registered first for a type `[observed]`.
 - **Names that are bubbling only on Android**, such as `onSelect`. The macros don't build the Android view.
 
 ## macOS names on every platform
@@ -43,4 +43,4 @@ The lists are copies. Nothing compares them with React Native, so compare them w
 
 ## Open questions
 
-1. **Direct base events.** Nobody has decided whether `@ViewProps` must report them as an error, as a warning, or not at all.
+1. **Direct base events.** Nobody has decided whether `@ViewProps` must report them as an error, as a warning, or not at all. The answer can differ for the exact name (`onLayout`) and for another name with the same type (`layout`).
