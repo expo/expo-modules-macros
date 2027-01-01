@@ -349,6 +349,7 @@ internal enum MutexStorageProblem {
   case missingType
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Why `@ExpoView` can't bind the stored `@JS` property of a UIKit view, or `nil` when it can, or when the property
 /// isn't a stored `var` that the rules of `viewMemberAttribute(for:in:viewAttribute:)` cover. A `lazy` property, a property with a
 /// global actor and a `nonisolated(unsafe)` property have their own rules.
@@ -398,6 +399,7 @@ internal func mutexStorageValueType(of binding: PatternBindingSyntax) -> String?
     ?? binding.initializer.flatMap { inferredLiteralType(of: $0.value) }
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The global actor attribute of a property of a view, other than `@JavaScriptActor`, or `nil` when it has none. The
 /// binding reads and writes the property on the JavaScript thread without `await`, so a property isolated to
 /// another actor, such as `@MainActor`, can't be used there.

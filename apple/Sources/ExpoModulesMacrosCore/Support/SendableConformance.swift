@@ -1,6 +1,7 @@
 import SwiftSyntax
 import SwiftSyntaxBuilder
 
+// @ref README.md#sendable-conformance -- What users are told about this conformance
 /// The `@unchecked Sendable` conformance that `@ExpoModule` and `@SharedObject` add to their class, or
 /// `nil` when the class already conforms. The compiler leaves `Sendable` out of `protocols` when the
 /// class already conforms, also through a superclass. The inheritance clause is checked too, so that

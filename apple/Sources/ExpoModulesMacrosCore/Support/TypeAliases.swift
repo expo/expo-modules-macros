@@ -1,5 +1,6 @@
 import SwiftSyntax
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The type aliases declared in the body of a class whose aliased type holds a tuple (see
 /// `TupleConversion`), resolved to that type. A macro sees only the declaration it's attached to, so
 /// `@ExpoModule` and `@SharedObject` collect the aliases from their class body, and resolve them in

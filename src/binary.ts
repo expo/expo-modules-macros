@@ -22,6 +22,7 @@ export function platformBinaryPackageName(): string {
   return `@expo/modules-macros-${process.platform}-${process.arch}`;
 }
 
+// @ref LLP 0005#binary-path -- Other packages build this path too
 /**
  * Absolute path to the scanner binary for the current platform. It doubles as the macro plugin
  * executable.

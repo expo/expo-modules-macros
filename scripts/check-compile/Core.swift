@@ -1,3 +1,4 @@
+// @ref LLP 0005#stand-ins-in-the-compile-check -- The copies to keep the same as core
 // Stand-ins for the ExpoModulesJSI and expo-modules-core symbols that the macro expansions in this
 // directory use, with the signatures of the real ones. `AnyViewProps` and the macro declarations
 // are copies of `ios/Core/Views/v2/AnyViewProps.swift` and `ios/Core/ExpoModulesMacros.swift` in

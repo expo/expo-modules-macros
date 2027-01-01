@@ -1,5 +1,6 @@
 import SwiftSyntax
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// A `@JS func` collected for **direct JSI binding**. Instead of describing the function with a
 /// `Function(...)` / `AsyncFunction(...)` DSL entry that the runtime interprets per call, the enclosing
 /// macro synthesizes a decorator (`_decorateModule(object:)` / `_decorateClass(prototype:)`) that binds each such
@@ -430,6 +431,7 @@ internal struct JSFunction {
   }
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// A `@JS var` collected for **direct JSI binding**. Instead of describing the property with a
 /// `Property(...)` DSL entry, the enclosing macro synthesizes a get/set accessor into the JS object
 /// inside its decorator (`_decorateModule(object:)` / `_decorateClass(prototype:)`): it builds a descriptor object

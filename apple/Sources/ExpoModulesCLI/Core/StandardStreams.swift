@@ -6,6 +6,7 @@ import Glibc
 import CRT
 #endif
 
+// @ref LLP 0004#foundationessentials-outside-apple-platforms -- No Foundation-only API here
 // Output goes straight to the file descriptors rather than through Foundation's `FileHandle`, which
 // `FoundationEssentials` doesn't have. Outside Apple platforms the scanner uses only
 // `FoundationEssentials`, so the binary doesn't link full Foundation and its ICU data.

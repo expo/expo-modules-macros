@@ -791,6 +791,7 @@ enum ExportedEventDispatch: String, Encodable, Equatable {
   case blocking
 }
 
+// @ref LLP 0005#scanner-output-versions -- When to bump, and what else to update
 /// Version of the `scan-exports` output shape. Bumped on any breaking change to the envelope or to
 /// anything under `exports`, so a consumer can verify it understands the output before trusting it.
 /// Versioned independently of `scanPackagesSchemaVersion`: the two commands serve different consumers

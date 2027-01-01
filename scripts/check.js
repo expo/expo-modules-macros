@@ -3,12 +3,13 @@
 
 // Unified verification command for developers and agents:
 // 1. FoundationEssentials portability lint (`scripts/check-portability.js`)
-// 2. Swift format lint (`scripts/swift-format.js --lint`)
-// 3. `swift build`
-// 4. `swift test`
-// 5. Compile-check macro expansions on macOS (`scripts/check-compile.js`, skipped with `--skip-compile`)
-// 6. TypeScript wrapper typecheck (`tsc --noEmit`) and build + tests (`tsc && node --test "tests/**/*.test.js"`)
-// 7. End-to-end scanner wrapper check against the freshly built debug binary (`scripts/check-scan.js --binary`)
+// 2. LLP reference check (`scripts/ref-check`, skipped when Python isn't installed)
+// 3. Swift format lint (`scripts/swift-format.js --lint`)
+// 4. `swift build`
+// 5. `swift test`
+// 6. Compile-check macro expansions on macOS (`scripts/check-compile.js`, skipped with `--skip-compile`)
+// 7. TypeScript wrapper typecheck (`tsc --noEmit`) and build + tests (`tsc && node --test "tests/**/*.test.js"`)
+// 8. End-to-end scanner wrapper check against the freshly built debug binary (`scripts/check-scan.js --binary`)
 //
 // Usage: node scripts/check.js [--skip-compile]
 
@@ -30,6 +31,20 @@ function run(label, command, args) {
   if (result.status !== 0) {
     throw new Error(`${label} failed with exit code ${result.status ?? 1}`);
   }
+}
+
+/**
+ * Runs `scripts/ref-check`, which checks the `@ref` comments and the documents in `llp/`. It is a
+ * Python script, and the other checks don't need Python, so this one is skipped without it.
+ */
+function runRefCheck() {
+  const python = process.platform === 'win32' ? 'python' : 'python3';
+  const probe = childProcess.spawnSync(python, ['--version'], { stdio: 'ignore' });
+  if (probe.error || probe.status !== 0) {
+    console.log(`\n==> LLP reference check (skipped: \`${python}\` not found)`);
+    return;
+  }
+  run('LLP reference check', python, [path.join(__dirname, 'ref-check'), '--root', repoRoot]);
 }
 
 function debugBinaryPath() {
@@ -63,6 +78,7 @@ function main() {
   const tsc = require.resolve('typescript/bin/tsc', { paths: [repoRoot] });
 
   run('Portability lint', node, [path.join(__dirname, 'check-portability.js')]);
+  runRefCheck();
   run('Swift format lint', node, [path.join(__dirname, 'swift-format.js'), '--lint']);
   run('Swift build', 'swift', ['build']);
   run('Swift tests', 'swift', ['test']);

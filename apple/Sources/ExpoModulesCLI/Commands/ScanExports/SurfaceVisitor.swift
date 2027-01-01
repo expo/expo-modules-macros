@@ -2,11 +2,13 @@ import ExpoModulesMacrosCore
 import SwiftParser
 import SwiftSyntax
 
+// @ref LLP 0002#two-implementations-of-the-macro-rules -- Must match the rules of the macros
 /// Extracts the full JS-exported surface of every `@ExpoModule`, `@SharedObject`, `@JSClass`, `@Record`,
 /// `@ExpoView`, and `@ViewProps` type: their `@JS` members, record properties, view props, and view
-/// events. The deep counterpart to `DetectionVisitor`. Recognition is purely syntactic and re-reads
-/// what the macros read (the macro target can't be imported), so it stays in step with `JSFunction` /
-/// `JSProperty` / `JSConstructor` / `RecordProperty` / `validatedViewProps`.
+/// events. The deep counterpart to `DetectionVisitor`. Recognition is purely syntactic. It re-reads
+/// what the macros read with its own copy of their rules, because the macros' declarations for them
+/// aren't `public`, and it must stay in step with `JSFunction` / `JSProperty` / `JSConstructor` /
+/// `RecordProperty` / `validatedViewProps`.
 ///
 /// Types nested in another type's body, or in a file-scope `extension`, are reported under their
 /// qualified Swift name (`Options.Encoding`), so a ref to one can be resolved from the scope it is
@@ -185,6 +187,7 @@ final class SurfaceVisitor: SyntaxVisitor {
     }
   }
 
+  // @ref LLP 0002#attributes-inside-if -- The macros and `expand` read such an `#if` in another way
   /// The active attributes of a declaration on each of `platforms`. The platforms whose attributes give the
   /// surface the same result are one variant, so a declaration without an `#if` in its attribute list has one. There
   /// is no variant when no platform builds the declaration. `name` is the declared name, the default of a JS name.
@@ -1075,10 +1078,9 @@ extension TokenSyntax {
   }
 }
 
-/// True when the modifiers make a member type-level (`static` or `class`).
 // MARK: - `@Event` helpers
 
-// The macro target can't be imported, so these are deliberate copies of `EventMacro`'s logic. They
+// These are deliberate copies of `EventMacro`'s logic, which isn't `public` in the macro library. They
 // must stay in step with it: a drift changes the reported surface without failing any build.
 
 /// The Swift name with a conventional `on` prefix stripped and the remainder decapitalized
@@ -1495,6 +1497,7 @@ private func isUnboundStoredViewProperty(_ varDecl: VariableDeclSyntax) -> Bool 
     || (binding.typeAnnotation == nil && binding.initializer.flatMap { inferredLiteralType(of: $0.value) } == nil)
 }
 
+/// True when the modifiers make a member type-level (`static` or `class`).
 private func isTypeLevel(_ modifiers: DeclModifierListSyntax) -> Bool {
   modifiers.contains {
     $0.name.tokenKind == .keyword(.static) || $0.name.tokenKind == .keyword(.class)
@@ -1697,7 +1700,7 @@ private func isOptionalType(_ type: TypeSyntax) -> Bool {
 
 /// The first attribute whose name matches `name` as `attributeName(of:)` reads it, so
 /// `@ExpoView<CardProps>` and `@ExpoModulesCore.ExpoView<CardProps>` match `ExpoView`. A local copy of
-/// the macros' helper (the macro target can't be imported here).
+/// the macros' helper, which isn't `public`.
 extension AttributeListSyntax {
   fileprivate func firstAttribute(named name: String) -> AttributeSyntax? {
     for element in self {
@@ -1780,7 +1783,7 @@ private func typeName(of expression: ExprSyntax) -> String {
 
 /// The type names in an attribute's `label: [A.self, B.self]` argument, in source order. A qualified
 /// `Outer.A.self` keeps its qualifier. Returns an empty array when the argument is absent or isn't
-/// an array literal. A local copy of the macros' helper (the macro target can't be imported here).
+/// an array literal. A local copy of the macros' helper, which isn't `public`.
 private func classListArgument(of attribute: AttributeSyntax, label: String) -> [String] {
   guard let args = attribute.arguments?.as(LabeledExprListSyntax.self),
     let array = args.first(where: { $0.label?.text == label })?.expression.as(ArrayExprSyntax.self)

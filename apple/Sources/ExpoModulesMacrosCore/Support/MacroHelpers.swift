@@ -2,6 +2,7 @@ import SwiftParser
 import SwiftSyntax
 import SwiftSyntaxMacros
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Reads the first string-literal argument of an attribute, e.g. `@JS("doWork")` -> "doWork".
 /// Returns nil if the attribute has no arguments or the first argument is not an unlabeled string
 /// literal without interpolation, such as the `symbol:` argument of `@JS(symbol: "app.id")`. The
@@ -66,6 +67,7 @@ internal func swiftStringLiteral(_ value: String) -> String {
   return literal + "\""
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True if the attribute lists the given option member, e.g. `@JS(.concurrent)`, `@Event(.inline)` or
 /// `@Event("name", EventOptions.inline)` -> true for the matching name. Options are written as
 /// member-access expressions, one per variadic argument. Array literals are scanned too, though the
@@ -88,6 +90,7 @@ internal func hasOption(_ attribute: AttributeSyntax, named option: String, opti
   return false
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True when `base` is absent (implicit member syntax `.foo`) or names `<optionType>` (optionally
 /// qualified with `ExpoModulesCore.`).
 internal func isOptionBase(_ base: ExprSyntax?, optionType: String) -> Bool {
@@ -126,6 +129,7 @@ internal func hasCachedOption(_ attribute: AttributeSyntax) -> Bool {
   return hasOption(attribute, named: "cached", optionType: "JSOptions")
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The `.withAsync("name")` option of a `@JS` attribute, e.g. `@JS(.withAsync("loadAsync"))` or
 /// `@JS("load", [.withAsync("loadAsync")])`, or `nil` when the attribute doesn't list it. When the
 /// option is listed more than once, the first one counts and `@JS` reports the others.
@@ -163,6 +167,7 @@ private func asyncOptionCall(_ expression: ExprSyntax) -> FunctionCallExprSyntax
   return call
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The JavaScript name a `.withAsync("name")` option gives the promise-returning variant, with the
 /// token of its string literal, where a name collision is reported. `nil` when the argument isn't a
 /// string literal without interpolation, which `@JS` reports. The name is in the form of
@@ -196,6 +201,7 @@ internal func hasImplicitNilDefault(_ type: TypeSyntax) -> Bool {
   return type.is(OptionalTypeSyntax.self) || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True when a `var` or `let` binding is a stored property: it has no accessor block, or only
 /// `willSet` / `didSet` property observers.
 internal func isStoredBinding(_ binding: PatternBindingSyntax) -> Bool {
@@ -208,6 +214,7 @@ internal func isStoredBinding(_ binding: PatternBindingSyntax) -> Bool {
     }
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The binding's own type annotation, or the trailing annotation shared with preceding uninitialized
 /// bindings (e.g. `var a, b: String`). A binding with an initializer stops the walk so `var a = 1,
 /// b: String` doesn't attribute `String` to `a`.
@@ -238,6 +245,7 @@ internal func resolvedTypeAnnotation(
   return nil
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True if the type is written as an optional: `T?`, `T!`, `Optional<T>`, or `Swift.Optional<T>`,
 /// also in parentheses (`(T?)`), which Swift treats as the same type. Used to decide argument
 /// requiredness (an optional parameter may be omitted) and record-field nullability.
@@ -249,6 +257,7 @@ internal func isOptionalType(_ type: TypeSyntax) -> Bool {
   return optionalWrappedType(type) != nil
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True when the parameter takes the JavaScript runtime instead of a JavaScript argument: its type,
 /// without specifiers, is written as `JavaScriptRuntime` (or `….JavaScriptRuntime`), or as an optional
 /// of it. The binding passes the runtime of the call, and JavaScript doesn't see the parameter. `@JS`
@@ -260,6 +269,7 @@ internal func isRuntimeParameter(_ parameter: FunctionParameterSyntax) -> Bool {
   return baseIdentifier(of: optionalWrappedType(type) ?? type) == "JavaScriptRuntime"
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// A parameter's type split from the specifiers written in front of it (`borrowing`, `consuming`,
 /// `sending`, `inout`, `isolated`, ...). The specifiers aren't part of the type: the decode call and
 /// the conformance assertion need the bare type (`borrowing Point.decode(...)` isn't valid Swift), and
@@ -304,6 +314,7 @@ internal func withoutParentheses(_ type: TypeSyntax) -> TypeSyntax {
   return withoutParentheses(only.type)
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The type wrapped by one optional layer (`T?`, `T!`, `Optional<T>`, or `Swift.Optional<T>`), or
 /// `nil` when the type isn't optional.
 internal func optionalWrappedType(_ type: TypeSyntax) -> TypeSyntax? {
@@ -397,6 +408,7 @@ private func isStringType(_ type: TypeSyntax) -> Bool {
   return false
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True when the modifiers make the member type-level (`static` or `class`). A shared object routes
 /// such members to its constructor (JS-static) and instance members to its prototype; the `@JS`
 /// conformance assertion also uses this to emit its peer in the matching metatype context.
@@ -426,6 +438,7 @@ internal func hasDefaultValue(_ parameter: FunctionParameterSyntax) -> Bool {
   return parameter.defaultValue != nil
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Reads a labeled array-literal argument of an attribute, e.g. `@ExpoModule(classes: [Foo.self, Bar.self])`,
 /// and returns the type names referenced (e.g. `["Foo", "Bar"]`). Each element must be a
 /// `<TypeName>.self` member-access expression; non-conforming elements are skipped silently.
@@ -655,6 +668,7 @@ internal func hasUnsupportedJSSignature(_ decl: DeclSyntaxProtocol) -> Bool {
     || hasOpaqueSomeType(in: decl)
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// How a Swift function, initializer, or getter throws, distinguishing `throws(Never)` (non-throwing)
 /// and `rethrows` (throws only when a passed closure argument is throwing) from unconditional `throws`.
 internal enum ThrowingKind {
@@ -769,6 +783,7 @@ internal func shouldStampJavaScriptActor(
   return true
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True when `element` is `@MainActor` (or `@Swift.MainActor`).
 internal func isMainActorAttribute(_ element: AttributeListSyntax.Element) -> Bool {
   guard let attribute = element.as(AttributeSyntax.self) else {
@@ -796,6 +811,7 @@ internal func isBindableMainActorFunction(_ funcDecl: FunctionDeclSyntax) -> Boo
     && !parameters.contains(where: isNonSendableClosureParameter)
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True when `funcDecl` in a `@SharedObject` class runs on `@MainActor`, so its `@JS` binding
 /// returns a promise and awaits the call on `@MainActor`.
 internal func isMainActorSharedObjectFunction(
@@ -817,6 +833,7 @@ internal func isMainActorSharedObjectFunction(
   return isMainActorSharedObjectClass(classDecl)
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True when `initDecl` in a `@SharedObject` class is isolated to `@MainActor` (explicitly or
 /// inherited from the class without `nonisolated` or another global actor).
 internal func isMainActorSharedObjectInitializer(
@@ -871,6 +888,7 @@ internal func hasGlobalActorShape(_ element: AttributeListSyntax.Element) -> Boo
   return name.hasSuffix("Actor")
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The Swift default type of a literal expression (`String`, `Double`, `Int`, or `Bool`, including
 /// signed numeric literals such as `-1` or `-2.5`), or `nil` when the expression isn't one of those
 /// literals. Used to recover a property's type when it has no annotation but does have a literal
@@ -904,10 +922,12 @@ internal func inferredLiteralType(of expression: ExprSyntax) -> String? {
   return nil
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The module that declares the Expo macros and attributes, which an attribute may be qualified
 /// with, such as `@ExpoModulesCore.JS` or `@ExpoModulesCore.ExpoView<CardProps>`.
 private let macrosModuleName = "ExpoModulesCore"
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The attribute's unqualified name, ignoring any generic arguments and a leading `ExpoModulesCore.`
 /// qualifier. Other module qualifiers stay intact so `@OtherModule.JS` does not match `JS`.
 internal func expoAttributeName(of attribute: AttributeSyntax) -> String {
@@ -923,6 +943,7 @@ internal func expoAttributeName(of attribute: AttributeSyntax) -> String {
 }
 
 extension AttributeListSyntax {
+  // @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
   /// The first attribute with the given name that is written directly in the list, not inside an `#if`.
   /// For the attributes of a type, use `firstAttributeInAnyClause(named:)`.
   internal func firstAttribute(named name: String) -> AttributeSyntax? {
@@ -936,6 +957,7 @@ extension AttributeListSyntax {
     return nil
   }
 
+  // @ref LLP 0002#attributes-inside-if -- The scans and `expand` read such an `#if` in another way
   /// The first attribute with the given name, also inside an `#if` in the list.
   ///
   /// The compiler expands a macro only from the active clause, but the type that it passes to the macro, and to
@@ -975,6 +997,7 @@ extension AttributeListSyntax {
     }?.attribute
   }
 
+  // @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
   /// The global actor attributes of a class that apply whenever one of its class macros does. An attribute in an `#if`
   /// counts only when each class macro has the same global actor in the clauses around it. So `@MainActor` counts in
   /// `#if os(iOS) @MainActor @SharedObject #endif`, but not in `#if os(iOS) @MainActor #endif @SharedObject`.
@@ -1294,6 +1317,7 @@ internal func asyncGetterSpecifier(_ binding: PatternBindingSyntax) -> TokenSynt
   return nil
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Whether any binding of a variable declaration has an `async` getter.
 internal func hasAsyncGetter(_ varDecl: VariableDeclSyntax) -> Bool {
   return varDecl.bindings.contains { asyncGetterSpecifier($0) != nil }
@@ -1339,6 +1363,7 @@ internal func insertingInheritanceClause(
     .with(\.inheritanceClause, clause.with(\.trailingTrivia, name.trailingTrivia))
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Whether a `var` binding is settable from JS. A stored property (no accessor block) is settable;
 /// a computed property is settable only when it declares an explicit `set` accessor. A getter-only
 /// computed property (`{ get }` or a single getter body) stays read-only. `willSet`/`didSet`
@@ -1362,6 +1387,7 @@ internal func bindingIsSettable(_ binding: PatternBindingSyntax) -> Bool {
   }
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True if the variable declaration carries a modifier that excludes it from being a stored property
 /// of the surface: `static`, `class` (type-level storage), `private`, `fileprivate`, or `lazy`.
 /// When `excludePrivateSet` is `false` (used by `@Record`), `private(set)` and `fileprivate(set)`

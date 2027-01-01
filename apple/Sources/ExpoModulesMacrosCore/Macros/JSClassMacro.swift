@@ -154,6 +154,7 @@ private func namesSharedObjectSuperclass(
 /// JavaScript object, as `_native(from:)` does. So the class only declares the conformance.
 private let rootConformances = ["AnyJavaScriptClass", "JavaScriptDecodable"]
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Whether the class also has `@ViewState` or `@SharedObject`, which report it.
 private func hasConflictingMacro(
   _ classDecl: ClassDeclSyntax,

@@ -14,6 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # @ref LLP 0006#windows -- Keep the list of steps there the same as this job
   windows:
     name: Build & test (Windows ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}

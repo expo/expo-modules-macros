@@ -437,11 +437,13 @@ private func insertThrowsFixIt(for functionType: FunctionTypeSyntax) -> FixIt {
 
 // MARK: - Helpers
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True when `type` is a function type or has one anywhere inside it.
 internal func containsFunctionType(_ type: TypeSyntax) -> Bool {
   return firstFunctionType(in: type) != nil
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The first function type in `type` or anywhere inside it, in source order.
 internal func firstFunctionType(in type: some SyntaxProtocol) -> FunctionTypeSyntax? {
   if let functionType = type.as(FunctionTypeSyntax.self) {

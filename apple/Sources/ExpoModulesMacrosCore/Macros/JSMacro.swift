@@ -164,6 +164,7 @@ internal func viewFunctionGlobalActorAttribute(of funcDecl: FunctionDeclSyntax) 
   return nil
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Whether `@ExpoView` calls a `@JS` function of a view from the JavaScript thread instead of the main actor: it's
 /// `nonisolated`, or it's isolated to `@JavaScriptActor`. `@ExpoView` binds it as a synchronous function, which runs on
 /// the JavaScript thread and returns its result to JavaScript, or, when it's `async`, as an async function, which
@@ -1924,6 +1925,7 @@ private func argumentBoundaryTypes(of parameters: FunctionParameterListSyntax) -
   return types
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// True when a return clause is written as `Void` / `()` / `Swift.Void` (also in redundant
 /// parentheses): nothing crosses the boundary, so it needs no conformance assertion. (A missing
 /// return clause never reaches here: `returnClause` is `nil`.)

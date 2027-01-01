@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+// @ref LLP 0004#foundationessentials-outside-apple-platforms -- The reason for these rules
 // Static linter enforcing cross-platform Swift portability rules in `apple/Sources/`:
 // 1. Every `import Foundation` must be inside an `#else` branch of
 //    `#if canImport(FoundationEssentials)` (or `#if !canImport(FoundationEssentials)`).

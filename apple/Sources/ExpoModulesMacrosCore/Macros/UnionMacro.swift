@@ -152,6 +152,7 @@ private struct UnionCase {
   }
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// Reads and validates the union off the attached declaration. Every check is a compile error located
 /// on the offending node: the macro must be on a non-generic `enum` with at least one case, and every
 /// case must carry exactly one associated value that holds no closure, its payload type distinct from

@@ -2,6 +2,8 @@ import SwiftDiagnostics
 import SwiftSyntax
 import SwiftSyntaxMacros
 
+// @ref LLP 0003#expansion -- `#script` binds nothing, the class macros do
+// @ref LLP 0003#split-of-the-diagnostics -- Which misuses this macro reports, and which the class macros report
 /// `#script("...")`, the body of a `@JS` function, or of the getter or setter of a `@JS` property, that is
 /// written in JavaScript. The string is the body of a JavaScript function with the parameters of the
 /// Swift member:

@@ -156,6 +156,7 @@ internal enum JSMemberKey: Hashable {
   }
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The spellings of the type of the well-known symbols that a `symbol:` argument can name before the
 /// case. Any other base, such as a constant `Keys.iterator` of type `String`, isn't a well-known
 /// symbol.
@@ -165,6 +166,7 @@ private let wellKnownSymbolTypeNames: Set<String> = [
   "ExpoModulesCore.JavaScriptSymbol.WellKnown",
 ]
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The key of a `symbol:` argument, or `nil` when the attribute has none or the argument is neither
 /// a case of `JavaScriptSymbol.WellKnown` (`.iterator`, `JavaScriptSymbol.WellKnown.iterator`) nor a
 /// string literal without interpolation, which `@JS` reports.
@@ -184,6 +186,7 @@ internal func symbolKey(of attribute: AttributeSyntax) -> JSMemberKey? {
   return nil
 }
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The `symbol:` argument of an attribute, or `nil` when it has none.
 internal func symbolArgument(of attribute: AttributeSyntax) -> LabeledExprSyntax? {
   return attribute.arguments?.as(LabeledExprListSyntax.self)?.first { $0.label?.text == "symbol" }

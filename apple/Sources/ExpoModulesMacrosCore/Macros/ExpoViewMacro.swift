@@ -1028,6 +1028,7 @@ private func existingTypeMemberKind(named name: String, in memberBlock: MemberBl
 /// workaround is to apply `@ExpoView` to the class that names `ExpoNativeView` directly.
 private let expoViewBaseClassNames: Set<String> = ["ExpoNativeView"]
 
+// @ref LLP 0002#mirrored-declarations -- The scanner has its own copy of the rules here. Keep the two the same.
 /// The attribute's generic arguments: `props` (`@ExpoView<CardProps>` -> `("CardProps", nil)`) and the
 /// optional `state` (`@ExpoView<CardProps, CardState>` -> `("CardProps", "CardState")`), or `nil` when
 /// the attribute carries no generic argument clause.
