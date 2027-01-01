@@ -119,7 +119,9 @@ The macros report two uses of `#if` as errors:
 The scans evaluate the clauses for each platform.
 
 - `scan-packages` walks each file once for each platform, and once without a build configuration. A platform walk reads the attributes of the active clause, and the other walk reads those of every clause (`activeAttributes(in:)` in `Core/DetectionVisitor.swift`). So a declaration can have a detection for the same macro in more than one clause. The `platforms` of a class are the platforms whose walk reached its attribute.
-- `scan-exports` gives each platform the attributes of its active clause. When the clauses give a type or an `@Event` a different surface, it reports the type or the event once for each, with its platforms (`attributeVariants(of:name:platforms:)` in `Commands/ScanExports/SurfaceVisitor.swift`). It leaves out the global actors that the macro doesn't read (`withoutUnrelatedGlobalActors`, a pair in [Mirrored declarations](#mirrored-declarations)).
+- `scan-exports` gives each platform the attributes of its active clause. When the clauses give a type or an `@Event` a different surface, it reports the type or the event once for each, with its platforms (`attributeVariants(of:name:platforms:)` in `Commands/ScanExports/SurfaceVisitor.swift`). It leaves out a global actor whose `#if` clauses aren't also around the active macro (`withoutUnrelatedGlobalActors`, a pair in [Mirrored declarations](#mirrored-declarations)). It doesn't compare the class macros of the other clauses, as `globalActorsOfClass()` does `[observed]`.
+
+The scans read an `@available` inside the `#if` in the same way. It applies on the platforms whose clause is active (`PlatformResolver` in `Commands/ScanExports/Availability.swift` for `scan-exports`, and `activeAttributes(in:)` for `scan-packages`).
 
 ### `expand`
 
