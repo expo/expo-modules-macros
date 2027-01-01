@@ -78,16 +78,21 @@ internal enum JSBindingTarget {
       ]
     }
   }
+
+  /// Whether a function can have the reserved name on this object.
+  func allowsFunction(named jsName: String) -> Bool {
+    return self == .view && replaceableHostFunctionNames.contains(jsName)
+  }
 }
 
-// @ref LLP 0007#host-instance-members -- Why these are errors, and why `focus` and `blur` aren't in the list
+// @ref LLP 0007#host-instance-members -- Why a `@JS` member of a view with one of these names is an error
 /// The names of the members that React Native gives every host instance, which is what the ref of a view gets:
 /// those of `ReactNativeElement`, `ReadOnlyElement` and `ReadOnlyNode` (`src/private/webapis/dom/nodes` in React
-/// Native 0.89), without `focus` and `blur`, which a view can replace.
+/// Native 0.89).
 private let hostInstanceMemberNames: Set<String> = [
   // ReactNativeElement
-  "measure", "measureInWindow", "measureLayout", "offsetHeight", "offsetLeft", "offsetParent", "offsetTop",
-  "offsetWidth", "setNativeProps",
+  "blur", "focus", "measure", "measureInWindow", "measureLayout", "offsetHeight", "offsetLeft", "offsetParent",
+  "offsetTop", "offsetWidth", "setNativeProps",
   // ReadOnlyElement
   "childElementCount", "children", "clientHeight", "clientLeft", "clientTop", "clientWidth", "firstElementChild",
   "getBoundingClientRect", "hasPointerCapture", "id", "lastElementChild", "nextElementSibling",
@@ -98,6 +103,10 @@ private let hostInstanceMemberNames: Set<String> = [
   "lastChild", "nextSibling", "nodeName", "nodeType", "nodeValue", "ownerDocument", "parentElement", "parentNode",
   "previousSibling", "textContent",
 ]
+
+// @ref LLP 0007#focus-and-blur -- Why a function can have these names, and a property can't
+/// The names of the host functions that a `@JS` function of a view can replace.
+private let replaceableHostFunctionNames: Set<String> = ["blur", "focus"]
 
 /// Reports each `@JS` member whose JavaScript name JavaScript or React Native already gives a meaning on the
 /// object that the member binds onto, such as `constructor` on a shared object's prototype, or `measure` on a view.
@@ -112,6 +121,9 @@ internal func diagnoseReservedJSNames(
   for member in members {
     // A symbol key never means anything else on the object.
     guard case .name(let jsName) = member.key, let reason = reservedNames[jsName] else {
+      continue
+    }
+    if member.isFunction && target.allowsFunction(named: jsName) {
       continue
     }
     context.diagnose(
@@ -244,6 +256,7 @@ private func eventNameCollisionDiagnostic(of nameToken: TokenSyntax, jsName: Str
 
 private struct BoundMember {
   let key: JSMemberKey
+  let isFunction: Bool
   /// How the message names the member, such as `@JS function`.
   let kind: String
   /// The spelling that gives the member another JavaScript name.
@@ -253,6 +266,7 @@ private struct BoundMember {
   init(function: JSFunction) {
     // A `.withAsync` variant takes its JavaScript name from the option, not from `@JS("...")`.
     self.key = function.key
+    self.isFunction = true
     self.kind = function.isAsyncVariant ? "'.withAsync' variant" : "@JS function"
     self.renaming = function.isAsyncVariant ? ".withAsync(\"...\")" : Self.renaming(of: function.key)
     self.nameToken = function.nameToken
@@ -260,6 +274,7 @@ private struct BoundMember {
 
   init(property: JSProperty) {
     self.key = property.key
+    self.isFunction = false
     self.kind = "@JS property"
     self.renaming = Self.renaming(of: property.key)
     self.nameToken = property.nameToken

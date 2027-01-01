@@ -1663,7 +1663,59 @@ struct ExpoViewMemberTests {
   }
 
   @Test
-  func `A view can replace focus and blur of the host instance and rename a member that has a host name`() {
+  func `A property named focus is reported, since a call of it would fail`() {
+    assertExpansion(
+      """
+      @ExpoView<PlayerProps>
+      final class PlayerView: ExpoNativeView {
+        @JS("focus") var isFocused: Bool { false }
+      }
+      """,
+      expandedSource: """
+        final class PlayerView: ExpoNativeView {
+          @JavaScriptActor var isFocused: Bool { false }
+
+          public typealias Props = PlayerProps
+
+          public nonisolated static var _hasJSMembers: Bool {
+            true
+          }
+
+          @JavaScriptActor
+          public static func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            let isFocusedDescriptor = runtime.createObject()
+            isFocusedDescriptor.setProperty("enumerable", value: true)
+            isFocusedDescriptor.setProperty("get") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let value = try NativeViewReference<PlayerView>.decode(this, in: runtime).withMountedView { _self in
+                _self.isFocused
+              }
+              try Bool.encode(value, into: result, in: runtime)
+            }
+            prototype.defineProperty("focus", descriptor: isFocusedDescriptor)
+          }
+
+          isolated deinit {
+          }
+        }
+
+        extension PlayerView: AnyNativeUIKitView {
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "The JavaScript name 'focus' can't be bound: the ref of every native view already has a member named 'focus' from React Native, and this one would replace it. Give the @JS property another name with @JS(\"...\")",
+          line: 3,
+          column: 20
+        )
+      ]
+    )
+  }
+
+  @Test
+  func
+    `The functions of a view can replace focus and blur of the host instance, and a renamed function can have a host name in Swift`()
+  {
     assertExpansion(
       """
       @ExpoView<PlayerProps>
