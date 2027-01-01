@@ -63,7 +63,8 @@ import SwiftSyntaxMacros
 /// map to the same React Native event type (`onTap` and `tap` are both `topTap`), and no prop can be
 /// named `key` or `ref`, which React keeps for itself. An event's name can't be one that React Native
 /// uses for a bubbling event, such as `onPress` or `onChange`: core registers view events as direct
-/// events, and an event type can't be both.
+/// events, and an event type can't be both. The names that only React Native for macOS uses, such as
+/// `onKeyDown`, are errors on every platform.
 ///
 /// The extension that conforms the type to `AnyViewProps` adds:
 ///
@@ -491,17 +492,36 @@ private func reactReservedPropDiagnostic(for pattern: IdentifierPatternSyntax, n
 /// The props that React keeps for itself and never passes to a native view.
 private let reactReservedPropNames: Set<String> = ["key", "ref"]
 
+// @ref LLP 0007#event-names -- Which base events this reports, and which it leaves out
 /// The error for an event prop whose name React Native already uses for a bubbling event, attached to the property
-/// name. Core registers each view event as a direct event, and React Native throws "Event cannot be both direct and
-/// bubbling" when the view renders. There is no fix-it, since the new name is the author's choice.
-private func bubblingEventNameDiagnostic(for pattern: IdentifierPatternSyntax, name: String) -> Diagnostic {
-  let message = ViewPropsDiagnosticMessage(
-    "Event prop '\(withoutBackticks(name))' can't have this name, because React Native already uses it for a bubbling event, and the view would fail to render. Rename the event",
-    id: "viewprops-bubbling-event-name"
+/// name, or `nil` for another name. Core registers each view event as a direct event, and React Native throws "Event
+/// cannot be both direct and bubbling" when the view renders. There is no fix-it, since the new name is the author's
+/// choice.
+private func bubblingEventNameDiagnostic(
+  for pattern: IdentifierPatternSyntax,
+  name: String,
+  eventType: String
+) -> Diagnostic? {
+  let reason: String
+  if bubblingEventTypes.contains(eventType) {
+    reason =
+      "React Native already uses it for a bubbling event, and the view would fail to render"
+  } else if macOSBubblingEventTypes.contains(eventType) {
+    reason =
+      "React Native for macOS already uses it for a bubbling event, and the view would fail to render there"
+  } else {
+    return nil
+  }
+  return Diagnostic(
+    node: pattern,
+    message: ViewPropsDiagnosticMessage(
+      "Event prop '\(withoutBackticks(name))' can't have this name, because \(reason). Rename the event",
+      id: "viewprops-bubbling-event-name"
+    )
   )
-  return Diagnostic(node: pattern, message: message)
 }
 
+// @ref LLP 0007#updates-of-the-lists -- Copied from React Native, and nothing checks the copy
 /// The bubbling event types in React Native's base view config on iOS (`bubblingEventTypes` in
 /// `Libraries/NativeComponent/BaseViewConfig.ios.js`, React Native 0.89). Every native view has them, so a view event
 /// with one of these types is both direct and bubbling.
@@ -511,6 +531,11 @@ private let bubblingEventTypes: Set<String> = [
   "topPointerCancel", "topPointerDown", "topPointerMove", "topPointerUp", "topPointerEnter", "topPointerLeave",
   "topPointerOver", "topPointerOut", "topGotPointerCapture", "topLostPointerCapture",
 ]
+
+// @ref LLP 0007#macos-names-on-every-platform -- Reported in a build for iOS too, where the names work
+/// The bubbling event types that only React Native for macOS has (`bubblingEventTypes` in its
+/// `BaseViewConfig.macos.js`, and `topAuxClick` in its `BaseViewConfig.ios.js`).
+private let macOSBubblingEventTypes: Set<String> = ["topAuxClick", "topKeyDown", "topKeyUp"]
 
 /// The event type that React Native registers for a view event, as `RCTNormalizeInputEventName` makes it: `onTap` and
 /// `tap` are `topTap`, and a name that starts with `top` stays.
@@ -1076,8 +1101,8 @@ private func validatedViewProps(
           )
         }
         let eventType = normalizedEventType(of: withoutBackticks(name))
-        if bubblingEventTypes.contains(eventType) {
-          propDiagnostics.append(bubblingEventNameDiagnostic(for: ident, name: name))
+        if let diagnostic = bubblingEventNameDiagnostic(for: ident, name: name, eventType: eventType) {
+          propDiagnostics.append(diagnostic)
         }
         if let otherName = eventPropsByType[eventType] {
           propDiagnostics.append(

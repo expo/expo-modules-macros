@@ -6,7 +6,7 @@
 **Role:** Root
 **Author:** Tomasz Sapeta
 **Date:** 2026-12-31
-**Related:** LLP 0001, LLP 0002, LLP 0003, LLP 0004, LLP 0005, LLP 0006
+**Related:** LLP 0001, LLP 0002, LLP 0003, LLP 0004, LLP 0005, LLP 0006, LLP 0007
 
 ## Overview
 
@@ -17,7 +17,7 @@ The documents in this directory record why the package is built the way it is. C
 ## Systems
 
 - **Package**: the SwiftPM manifest, its targets and its products. See [LLP 0001](./0001-package-layout.decision.md).
-- **Macros**: the macro implementations in `apple/Sources/ExpoModulesMacrosCore`. See [LLP 0002](./0002-macro-and-scanner-parity.spec.md) and [LLP 0003](./0003-script-diagnostics.decision.md).
+- **Macros**: the macro implementations in `apple/Sources/ExpoModulesMacrosCore`. See [LLP 0002](./0002-macro-and-scanner-parity.spec.md), [LLP 0003](./0003-script-diagnostics.decision.md) and [LLP 0007](./0007-react-native-names.decision.md).
 - **Scanner**: the CLI in `apple/Sources/ExpoModulesCLI` (`scan-packages`, `scan-exports`, `expand`, `fix`). See [LLP 0002](./0002-macro-and-scanner-parity.spec.md).
 - **Build**: the release binaries for macOS, Windows and Linux, and the CI workflows. See [LLP 0004](./0004-portable-binaries.decision.md) and [LLP 0006](./0006-ci-workflows.explainer.md).
 
