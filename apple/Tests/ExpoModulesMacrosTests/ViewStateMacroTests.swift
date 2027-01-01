@@ -346,6 +346,48 @@ struct ViewStateMacroTests {
   }
 
   @Test
+  func `A view-state member with the JavaScript name of a host instance member is reported`() {
+    assertExpansion(
+      """
+      @ViewState
+      final class TextFieldState: ViewState<TextFieldProps> {
+        @JS nonisolated func contains() {}
+      }
+      """,
+      expandedSource: """
+        final class TextFieldState: ViewState<TextFieldProps> {
+          nonisolated func contains() {}
+
+          public nonisolated override class var _hasJSMembers: Bool {
+            true
+          }
+
+          @JavaScriptActor
+          public override class func _decorateView(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            prototype.setProperty("contains") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let _self = try NativeViewReference<TextFieldState>.decode(this, in: runtime).withMountedView {
+                $0
+              }
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "contains", received: arguments.count, required: 0, maximum: 0))
+              }
+              _self.contains()
+            }
+          }
+        }
+        """,
+      diagnostics: [
+        DiagnosticSpec(
+          message:
+            "The JavaScript name 'contains' can't be bound: the ref of every native view already has a member named 'contains' from React Native, and this one would replace it. Give the @JS function another name with @JS(\"...\")",
+          line: 3,
+          column: 24
+        )
+      ]
+    )
+  }
+
+  @Test
   func `Diagnoses invalid view-state members and missing @ViewState`() {
     assertExpansion(
       """

@@ -2545,6 +2545,50 @@ struct ExpoModuleClassesTests {
   }
 
   @Test
+  func `A shared object member can have the name of a host instance member`() {
+    assertExpansion(
+      """
+      @SharedObject
+      public final class Ruler: SharedObject {
+        @JS func measure() {}
+      }
+      """,
+      expandedSource: """
+        public final class Ruler: SharedObject {
+          @JavaScriptActor func measure() {}
+
+          nonisolated public override class var _jsName: String {
+            "Ruler"
+          }
+
+          nonisolated public override class var _jsClassType: (any AnyJavaScriptClass.Type)? {
+            Ruler.self
+          }
+
+          nonisolated public override class var _jsSuperclassType: (any AnyJavaScriptClass.Type)? {
+            super._jsClassType
+          }
+
+          @JavaScriptActor
+          public override class func _decorateClass(prototype: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+            prototype.setProperty("measure") { (this: borrowing JavaScriptBorrowedValue, arguments: consuming JavaScriptValuesBuffer, result: borrowing JavaScriptValue.Slot, runtime: borrowing JavaScriptRuntime) in
+              let _self = try SharedObject.native(from: this.asObject(in: runtime), as: Ruler.self)
+              guard arguments.count == 0 else {
+                throw Exceptions.ArgumentsRangeMismatch((functionName: "measure", received: arguments.count, required: 0, maximum: 0))
+              }
+              _self.measure()
+            }
+          }
+
+          @JavaScriptActor
+          public override class func _decorateClass(constructor: borrowing JavaScriptObject, in runtime: JavaScriptRuntime) throws {
+          }
+        }
+        """
+    )
+  }
+
+  @Test
   func `Members named constructor on the prototype or prototype on the constructor are errors`() {
     assertExpansion(
       """
